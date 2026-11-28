@@ -358,6 +358,7 @@ const { Server } = require('socket.io');
 const path = require('path');
 
 const app = express();
+app.use(express.json());
 const server = http.createServer(app);
 const io = new Server(server);
 
@@ -367,6 +368,50 @@ catchUpDailyReset();
 
 // ── Shared state (source of truth) ───────────────────────────────────────────
 
+// Shared status-change logic used by both the setStatus socket handler and
+// the HTTP device API, so op tablets and hardware devices (M5Dial/ESP32)
+// stay behaviorally identical.
+function applyStatus(op, status) {
+  if (!isValidOp(op) || !state.ops[op]) return { ok: false, code: 'invalid_op' };
+  // 'inactive' isn't in state.statuses (it's not an admin-configurable status —
+  // see the clearing logic below) but the old setStatus handler accepted it, so
+  // it must stay valid here. The HTTP POST route rejects it separately so
+  // hardware devices can't set it themselves.
+  if (status !== 'inactive' && !state.statuses.some(s => s.key === status)) return { ok: false, code: 'invalid_status' };
+  state.ops[op].status = status;
+  state.ops[op].ts = Date.now();
+  // 'awaiting' is the "Vacant Clean" status (see STATUSES) — it, plus
+  // 'inactive', means the room is reset for the next patient, so clear all
+  // patient-specific fields. 'dirty' is intentionally excluded: the patient
+  // just finished and the info is still relevant while the room is cleaned.
+  if (['awaiting', 'inactive'].includes(status)) {
+    state.ops[op].apptTypes = [];
+    state.ops[op].note = '';
+    state.ops[op].procedures = [];
+    state.ops[op].needsCheckout = false;
+  }
+  enforceOpInvariant(op);
+  logHistory(op, state.ops[op].status, state.ops[op].apptTypes, state.ops[op].provider);
+  saveState();
+  broadcastState();
+  return { ok: true };
+}
+
+// Public-safe snapshot of one op for hardware devices — never includes
+// opPin, adminPin, or any other admin/global state.
+function buildOpPayload(num) {
+  const n = Number(num);
+  const o = state.ops[num] || {};
+  const meta = (state.allOps || []).find(x => x.id === n);
+  return {
+    op: n,
+    enabled: meta ? !!meta.enabled : false,
+    provider: o.provider != null ? o.provider : null,
+    status: o.status || 'awaiting',
+    apptTypes: Array.isArray(o.apptTypes) ? o.apptTypes : [],
+    statuses: state.statuses.filter(s => s.key !== 'inactive').map(s => ({ key: s.key, label: s.label, abbr: s.abbr })),
+  };
+}
 
 // ── Socket.io ─────────────────────────────────────────────────────────────────
 io.on('connection', socket => {
@@ -384,23 +429,7 @@ io.on('connection', socket => {
   on('requestState', () => broadcastState());
 
   on('setStatus', ({op,status}) => {
-    if(!isValidOp(op) || !state.ops[op]) return;
-    state.ops[op].status = status;
-    state.ops[op].ts = Date.now();
-    // 'awaiting' is the "Vacant Clean" status (see STATUSES) — it, plus
-    // 'inactive', means the room is reset for the next patient, so clear all
-    // patient-specific fields. 'dirty' is intentionally excluded: the patient
-    // just finished and the info is still relevant while the room is cleaned.
-    if(['awaiting','inactive'].includes(status)){
-      state.ops[op].apptTypes=[];
-      state.ops[op].note='';
-      state.ops[op].procedures=[];
-      state.ops[op].needsCheckout=false;
-    }
-    enforceOpInvariant(op);
-    logHistory(op, state.ops[op].status, state.ops[op].apptTypes, state.ops[op].provider);
-    saveState();
-    broadcastState();
+    applyStatus(op, status);
   });
   on('setApptType', ({op,apptTypes}) => {
     if(!isValidOp(op) || !state.ops[op]) return;
@@ -591,6 +620,35 @@ app.get('/', sendHtml('index.html'));
 app.get('/frontdesk', sendHtml('frontdesk.html'));
 app.get('/tv', sendHtml('tv.html'));
 app.get('/op/:num', sendHtml('op.html'));
+
+// ── HTTP API (per-operatory hardware devices: M5Stack Dial / ESP32) ─────────
+app.get('/api/op/:num', (req, res) => {
+  if (!isValidOp(req.params.num)) return res.status(404).json({ error: 'invalid op' });
+  res.json(buildOpPayload(req.params.num));
+});
+
+app.post('/api/op/:num/status', (req, res) => {
+  const { num } = req.params;
+  if (!isValidOp(num)) return res.status(404).json({ error: 'invalid op' });
+  const status = req.body && req.body.status;
+  if (typeof status !== 'string' || !state.statuses.some(s => s.key === status)) {
+    return res.status(400).json({ error: 'invalid status' });
+  }
+  const meta = (state.allOps || []).find(x => x.id === Number(num));
+  if (!meta || !meta.enabled) {
+    return res.status(409).json({ error: 'op_inactive' });
+  }
+  const o = state.ops[num];
+  if (!o || o.provider == null) {
+    return res.status(409).json({ error: 'no_provider' });
+  }
+  const result = applyStatus(num, status);
+  if (!result.ok) return res.status(400).json({ error: result.code });
+  res.json(buildOpPayload(num));
+});
+
+app.get('/device/:num', sendHtml('device.html'));
+
 // Static assets (JSX, images, socket.io client). `index:false` prevents the
 // static middleware from serving raw HTML files with unreplaced {{VERSION}}.
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));

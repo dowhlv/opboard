@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Opboard - Device</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"/>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;}
+    html,body{height:100%;background:#050506;overflow:hidden;}
+    body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:'DM Sans',sans-serif;color:#fff;}
+    #bezel{padding:14px;border-radius:50%;background:#15151a;box-shadow:0 0 0 2px rgba(255,255,255,0.06), 0 18px 40px rgba(0,0,0,0.6);}
+    #screen{display:block;width:min(70vw,360px);height:min(70vw,360px);border-radius:50%;background:#0a0a0c;}
+    #hint{font-size:12px;color:rgba(255,255,255,0.35);letter-spacing:0.02em;height:16px;}
+    #controls{display:flex;gap:10px;}
+    button{font-family:inherit;font-size:13px;font-weight:600;color:#fff;background:rgba(255,255,255,0.06);
+      border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:12px 16px;cursor:pointer;user-select:none;}
+    button:active{background:rgba(255,255,255,0.16);}
+    #btnPress{background:rgba(96,165,250,0.18);border-color:rgba(96,165,250,0.5);}
+  </style>
+</head>
+<body>
+  <div id="bezel"><canvas id="screen" width="240" height="240"></canvas></div>
+  <div id="hint"></div>
+  <div id="controls">
+    <button id="btnLeft">◀ Turn Left</button>
+    <button id="btnPress">Press</button>
+    <button id="btnRight">Turn Right ▶</button>
+  </div>
+
+  <script>
+    // Simulates an M5Stack Dial's round display + rotary-encoder-with-push-button
+    // input. Talks to the server only via GET /api/op/:num and
+    // POST /api/op/:num/status, so this logic maps directly onto ESP32 firmware
+    // (an HTTP GET/POST + a 240x240 round-display draw loop) later.
+
+    const OP_NUM = (() => {
+      const m = window.location.pathname.match(/\/device\/(\d+)/);
+      return m ? parseInt(m[1], 10) : 1;
+    })();
+    document.title = `Opboard Device - Op ${OP_NUM}`;
+
+    // Colors copied verbatim from STATUSES in public/op-tablet-preview.jsx.
+    const STATUS_COLORS = {
+      ready:     {color:'#4ade80', bg:'rgba(34,197,94,0.12)',  border:'rgba(34,197,94,0.45)'},
+      treatment: {color:'#60a5fa', bg:'rgba(59,130,246,0.12)', border:'rgba(59,130,246,0.45)'},
+      pending:   {color:'#ff69b4', bg:'rgba(255,105,180,0.12)',border:'rgba(255,105,180,0.45)'},
+      fa:        {color:'#facc15', bg:'rgba(234,179,8,0.10)',  border:'rgba(234,179,8,0.45)'},
+      dirty:     {color:'#ff2020', bg:'rgba(255,0,0,0.15)',    border:'rgba(255,0,0,0.55)'},
+      awaiting:  {color:'#888',    bg:'rgba(255,255,255,0.95)',border:'rgba(255,255,255,0.95)'},
+      inactive:  {color:'#555',    bg:'rgba(80,80,80,0.15)',   border:'rgba(80,80,80,0.3)'},
+    };
+    const DEFAULT_COLOR = {color:'#888', bg:'rgba(255,255,255,0.08)', border:'rgba(255,255,255,0.2)'};
+    const colorFor = key => STATUS_COLORS[key] || DEFAULT_COLOR;
+
+    const SIZE = 240, CX = SIZE/2, CY = SIZE/2;
+    const canvas = document.getElementById('screen');
+    const ctx = canvas.getContext('2d');
+    const hintEl = document.getElementById('hint');
+
+    // All drawing code below works in fixed 240x240 logical units (the Dial's
+    // real resolution). The backing store is sized to the actual displayed
+    // CSS pixels × devicePixelRatio so it renders crisply instead of being
+    // upscaled from a literal 240x240 bitmap; ctx.scale() maps logical units
+    // back onto that backing store so draw calls don't need to change.
+    function fitCanvasToDisplay(){
+      const dpr = window.devicePixelRatio || 1;
+      const displayPx = canvas.getBoundingClientRect().width || SIZE;
+      const backingPx = Math.round(displayPx * dpr);
+      if (canvas.width !== backingPx) canvas.width = backingPx;
+      if (canvas.height !== backingPx) canvas.height = backingPx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.scale(backingPx / SIZE, backingPx / SIZE);
+    }
+    fitCanvasToDisplay();
+    window.addEventListener('resize', () => { fitCanvasToDisplay(); render(); });
+
+    // ── State ──────────────────────────────────────────────────────────────
+    let data = null;        // last successful GET /api/op/:num payload
+    let offline = false;    // true while the GET request itself is failing (network/5xx); keep retrying
+    let unknownOp = false;  // true when GET returns 404 — this op number doesn't exist
+    let menuOpen = false;
+    let menuItems = [];     // [{type:'back'} | {type:'status',key,label}]
+    let menuAbsIndex = 0;   // unbounded logical position in the circular list (no wraparound jump)
+    let menuScroll = 0;     // animated visual position; eases toward menuAbsIndex over ~150ms
+    let menuAnimFrame = null;
+    let menuTimer = null;   // 10s auto-close on inactivity
+    let transient = null;   // {text, color, until} e.g. "✓ Dirty" / "No Provider"
+
+    function statusLabel(key){
+      const found = (data && data.statuses || []).find(s => s.key === key);
+      if (!found) return key;
+      return found.abbr || found.label;
+    }
+    function truncate(s, n){ return s && s.length > n ? s.slice(0, n-1) + '…' : (s || ''); }
+
+    // ── Drawing ────────────────────────────────────────────────────────────
+    function clearScreen(){
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+    }
+    function fillBg(){
+      ctx.beginPath(); ctx.arc(CX, CY, SIZE/2 - 9, 0, Math.PI*2);
+      ctx.fillStyle = '#0a0a0c'; ctx.fill();
+    }
+    function drawRing(color){
+      ctx.beginPath(); ctx.arc(CX, CY, SIZE/2 - 6, 0, Math.PI*2);
+      ctx.lineWidth = 6; ctx.strokeStyle = color; ctx.stroke();
+    }
+    // Display color for a menu/transient key. 'awaiting' (Clean) is overridden
+    // to pure white here — #888 (used for its idle-screen ring/label) reads as
+    // too low-contrast in the small scrolling-wheel rows and Saved flash.
+    function displayColor(key){
+      if (key === '__back__') return '#e5e7eb';
+      if (key === 'awaiting') return '#f4f4f5';
+      return colorFor(key).color;
+    }
+    function itemKey(item){ return item.type === 'back' ? '__back__' : item.key; }
+    function wrapIndex(i, n){ return ((i % n) + n) % n; }
+    // Piecewise-linear size/opacity falloff for the scrolling wheel, anchored
+    // at center (full), ±1 (75%/70%), ±2 (60%/35%).
+    function menuRowTier(absD){
+      const anchors = [[0,1,1],[1,0.75,0.70],[2,0.60,0.35]];
+      if (absD <= 0) return {scale:1, opacity:1};
+      for (let k = 0; k < anchors.length - 1; k++){
+        const [d0,s0,o0] = anchors[k], [d1,s1,o1] = anchors[k+1];
+        if (absD <= d1){
+          const t = (absD - d0) / (d1 - d0);
+          return {scale: s0 + (s1-s0)*t, opacity: o0 + (o1-o0)*t};
+        }
+      }
+      return {scale:0.60, opacity:0.35};
+    }
+    function hexToRgba(hex, alpha){
+      let h = hex.replace('#', '');
+      if (h.length === 3) h = h.split('').map(c => c + c).join('');
+      const r = parseInt(h.substring(0, 2), 16);
+      const g = parseInt(h.substring(2, 4), 16);
+      const b = parseInt(h.substring(4, 6), 16);
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+    function roundRectPath(x, y, w, h, r){
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.arcTo(x + w, y, x + w, y + r, r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+      ctx.lineTo(x + r, y + h);
+      ctx.arcTo(x, y + h, x, y + h - r, r);
+      ctx.lineTo(x, y + r);
+      ctx.arcTo(x, y, x + r, y, r);
+      ctx.closePath();
+    }
+    function wrapText(text, x, y, maxWidth, lineHeight){
+      const words = text.split(' ');
+      let line = '', lines = [];
+      for (const w of words){
+        const test = line ? line + ' ' + w : w;
+        if (ctx.measureText(test).width > maxWidth && line){ lines.push(line); line = w; }
+        else line = test;
+      }
+      lines.push(line);
+      const startY = y - (lines.length - 1) * lineHeight / 2;
+      lines.forEach((l, i) => ctx.fillText(l, x, startY + i*lineHeight));
+    }
+
+    function drawIdle(){
+      const c = colorFor(data.status);
+      clearScreen(); fillBg(); drawRing(c.color);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '12px DM Sans, sans-serif';
+      ctx.fillText(truncate(data.provider, 22), CX, 55);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 40px DM Sans, sans-serif';
+      ctx.fillText(`OP ${data.op}`, CX, 110);
+      ctx.fillStyle = c.color;
+      ctx.font = 'bold 16px DM Sans, sans-serif';
+      ctx.fillText(statusLabel(data.status), CX, 140);
+      ctx.fillStyle = '#ccc';
+      ctx.font = '13px DM Sans, sans-serif';
+      ctx.fillText(truncate((data.apptTypes || []).join(' · ') || '—', 26), CX, 165);
+    }
+
+    function drawOverlay(text, ringColor){
+      clearScreen(); fillBg(); drawRing(ringColor);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 20px DM Sans, sans-serif';
+      wrapText(text, CX, CY, 170, 24);
+    }
+
+    function drawMenu(){
+      clearScreen(); fillBg();
+      // Ring always reflects the op's actual current status — never the item
+      // being browsed — and doesn't change until a selection is saved.
+      drawRing(colorFor(data.status).color);
+
+      const N = menuItems.length;
+      const rowH = 32;
+      const boxW = 196, boxH = 32;
+
+      // Build the window of rows close enough to the (possibly mid-slide)
+      // center to be visible, each tagged with its continuous distance from
+      // center so the list can slide smoothly while the box stays fixed.
+      const lo = Math.floor(menuScroll) - 2;
+      const hi = Math.ceil(menuScroll) + 2;
+      const rows = [];
+      for (let abs = lo; abs <= hi; abs++){
+        const d = abs - menuScroll;
+        if (Math.abs(d) > 2.001) continue;
+        rows.push({item: menuItems[wrapIndex(abs, N)], d});
+      }
+      let nearest = rows[0];
+      for (const r of rows) if (Math.abs(r.d) < Math.abs(nearest.d)) nearest = r;
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Fixed highlight box, centered on screen on both axes, drawn in the
+      // color of whichever item currently sits nearest to center.
+      const boxCol = displayColor(itemKey(nearest.item));
+      roundRectPath(CX - boxW/2, CY - boxH/2, boxW, boxH, 10);
+      ctx.fillStyle = hexToRgba(boxCol, 0.15);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = boxCol;
+      ctx.stroke();
+
+      rows.forEach(r => {
+        const y = CY + r.d * rowH;
+        const tier = menuRowTier(Math.abs(r.d));
+        const col = displayColor(itemKey(r.item));
+        const isNearest = r === nearest;
+        const fontSize = Math.round(16 * tier.scale);
+        ctx.globalAlpha = tier.opacity;
+        ctx.fillStyle = col;
+        ctx.font = (isNearest ? 'bold ' : '') + fontSize + 'px DM Sans, sans-serif';
+        const label = r.item.type === 'back' ? '← Back' : statusLabel(r.item.key);
+        ctx.fillText(label, CX, y);
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    function drawTransient(){
+      clearScreen(); fillBg(); drawRing(transient.color);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = transient.color;
+      ctx.font = 'bold 20px DM Sans, sans-serif';
+      wrapText(transient.text, CX, CY + 8, 170, 24);
+    }
+
+    function render(){
+      if (offline){ drawOverlay('Offline', '#f87171'); hintEl.textContent = 'Retrying…'; return; }
+      if (unknownOp){ drawOverlay('UNKNOWN OP', '#f59e0b'); hintEl.textContent = ''; return; }
+      if (!data){ drawOverlay('Loading…', '#555'); hintEl.textContent = ''; return; }
+      if (transient && Date.now() < transient.until){ drawTransient(); hintEl.textContent = ''; return; }
+      if (!data.enabled){ drawOverlay('Inactive', colorFor('inactive').color); hintEl.textContent = ''; return; }
+      if (data.provider == null){ drawOverlay('Awaiting Assignment', colorFor('awaiting').color); hintEl.textContent = ''; return; }
+      if (menuOpen){ drawMenu(); hintEl.textContent = 'Turn to move • Press to select'; return; }
+      drawIdle(); hintEl.textContent = 'Press for menu';
+    }
+
+    // ── Polling ────────────────────────────────────────────────────────────
+    async function poll(){
+      try {
+        const res = await fetch(`/api/op/${OP_NUM}`, {cache:'no-store'});
+        if (res.status === 404){
+          unknownOp = true;
+          offline = false;
+          data = null;
+        } else if (!res.ok) {
+          throw new Error('http ' + res.status);
+        } else {
+          data = await res.json();
+          offline = false;
+          unknownOp = false;
+        }
+      } catch (e) {
+        offline = true;
+        unknownOp = false;
+      }
+      if ((offline || unknownOp) && menuOpen) closeMenu();
+      render();
+    }
+    poll();
+    setInterval(poll, 2000);
+
+    // ── Menu / input ───────────────────────────────────────────────────────
+    function resetMenuTimer(){
+      clearTimeout(menuTimer);
+      menuTimer = setTimeout(closeMenu, 10000);
+    }
+    function openMenu(){
+      menuItems = [{type:'back'}, ...(data.statuses || []).map(s => ({type:'status', key:s.key, label:s.label}))];
+      const curIdx = menuItems.findIndex(m => m.type === 'status' && m.key === data.status);
+      menuAbsIndex = curIdx >= 0 ? curIdx : 0;
+      menuScroll = menuAbsIndex; // opens with the current status centered, no slide-in
+      if (menuAnimFrame){ cancelAnimationFrame(menuAnimFrame); menuAnimFrame = null; }
+      menuOpen = true;
+      resetMenuTimer();
+      render();
+    }
+    function closeMenu(){
+      menuOpen = false;
+      clearTimeout(menuTimer);
+      if (menuAnimFrame){ cancelAnimationFrame(menuAnimFrame); menuAnimFrame = null; }
+      render();
+    }
+    // Eases the visual scroll position to the new logical index over ~150ms;
+    // the logical index (menuAbsIndex) updates immediately so selection is
+    // always based on where the dial actually points, not the animation.
+    function animateMenuTo(target){
+      if (menuAnimFrame) cancelAnimationFrame(menuAnimFrame);
+      const from = menuScroll;
+      const duration = 150;
+      const start = performance.now();
+      function step(now){
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        menuScroll = from + (target - from) * eased;
+        render();
+        if (t < 1){ menuAnimFrame = requestAnimationFrame(step); }
+        else { menuScroll = target; menuAnimFrame = null; render(); }
+      }
+      menuAnimFrame = requestAnimationFrame(step);
+    }
+    function showTransient(text, color, ms){
+      transient = {text, color, until: Date.now() + ms};
+      render();
+      setTimeout(() => { transient = null; render(); }, ms);
+    }
+    async function selectStatus(key){
+      menuOpen = false;
+      clearTimeout(menuTimer);
+      try {
+        const res = await fetch(`/api/op/${OP_NUM}/status`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({status: key}),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (res.ok){
+          data = body;
+          showTransient('✓ ' + statusLabel(key), displayColor(key), 1500);
+        } else if (res.status === 409){
+          const msg = body.error === 'op_inactive' ? 'Op Inactive'
+                    : body.error === 'no_provider' ? 'No Provider'
+                    : 'Error';
+          showTransient(msg, '#ff2020', 1500);
+        } else {
+          showTransient('Error', '#ff2020', 1500);
+        }
+      } catch (e) {
+        showTransient('Error', '#ff2020', 1500);
+      }
+    }
+
+    function turn(dir){
+      if (offline || unknownOp || !menuOpen) return;
+      resetMenuTimer();
+      menuAbsIndex += dir;
+      animateMenuTo(menuAbsIndex);
+    }
+    function press(){
+      if (offline || unknownOp || !data) return;
+      if (!menuOpen){
+        if (!data.enabled || data.provider == null) return; // can't open menu in overlay states
+        openMenu();
+        return;
+      }
+      resetMenuTimer();
+      const item = menuItems[wrapIndex(menuAbsIndex, menuItems.length)];
+      if (!item || item.type === 'back'){ closeMenu(); return; }
+      selectStatus(item.key);
+    }
+
+    document.getElementById('btnLeft').addEventListener('click', () => turn(-1));
+    document.getElementById('btnRight').addEventListener('click', () => turn(1));
+    document.getElementById('btnPress').addEventListener('click', press);
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft'){ turn(-1); e.preventDefault(); }
+      else if (e.key === 'ArrowRight'){ turn(1); e.preventDefault(); }
+      else if (e.key === 'Enter' || e.key === ' '){ press(); e.preventDefault(); }
+    });
+
+    render();
+  </script>
+</body>
+</html>
