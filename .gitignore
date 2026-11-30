@@ -5,3 +5,6 @@ state.json
 history.json
 .DS_Store
 tmp/
+
+# OpDial firmware: per-site Wi-Fi credentials (copy config.example.h)
+firmware/opdial/config.h

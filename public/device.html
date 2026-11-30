@@ -47,7 +47,7 @@
       pending:   {color:'#ff69b4', bg:'rgba(255,105,180,0.12)',border:'rgba(255,105,180,0.45)'},
       fa:        {color:'#facc15', bg:'rgba(234,179,8,0.10)',  border:'rgba(234,179,8,0.45)'},
       dirty:     {color:'#ff2020', bg:'rgba(255,0,0,0.15)',    border:'rgba(255,0,0,0.55)'},
-      awaiting:  {color:'#888',    bg:'rgba(255,255,255,0.95)',border:'rgba(255,255,255,0.95)'},
+      awaiting:  {color:'#f4f4f5', bg:'rgba(255,255,255,0.95)',border:'rgba(255,255,255,0.95)'},
       inactive:  {color:'#555',    bg:'rgba(80,80,80,0.15)',   border:'rgba(80,80,80,0.3)'},
     };
     const DEFAULT_COLOR = {color:'#888', bg:'rgba(255,255,255,0.08)', border:'rgba(255,255,255,0.2)'};
@@ -109,12 +109,11 @@
       ctx.beginPath(); ctx.arc(CX, CY, SIZE/2 - 6, 0, Math.PI*2);
       ctx.lineWidth = 6; ctx.strokeStyle = color; ctx.stroke();
     }
-    // Display color for a menu/transient key. 'awaiting' (Clean) is overridden
-    // to pure white here — #888 (used for its idle-screen ring/label) reads as
-    // too low-contrast in the small scrolling-wheel rows and Saved flash.
+    // Display color for a menu/transient key. Clean ('awaiting') is near-white
+    // #f4f4f5 everywhere (ring, idle label, menu, Saved flash), matching the
+    // white Clean tiles on the TV/tablets and the M5Dial firmware.
     function displayColor(key){
       if (key === '__back__') return '#e5e7eb';
-      if (key === 'awaiting') return '#f4f4f5';
       return colorFor(key).color;
     }
     function itemKey(item){ return item.type === 'back' ? '__back__' : item.key; }
