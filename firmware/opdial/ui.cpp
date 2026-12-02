@@ -24,7 +24,8 @@ static const uint32_t COLOR_WHITE  = 0xffffff;
 uint32_t statusColor(const String& key) {
   if (key == "ready")     return 0x4ade80;
   if (key == "treatment") return 0x60a5fa;
-  if (key == "pending")   return 0xff69b4;
+  if (key == "tpc")       return 0x9461f0;
+  if (key == "pending")   return 0xff8fd8;
   if (key == "fa")        return 0xfacc15;
   if (key == "dirty")     return 0xff2020;
   if (key == "awaiting")  return 0xf4f4f5;   // Clean — near-white everywhere
