@@ -93,6 +93,9 @@ Open the simulator for the same op side by side: `http://10.55.38.220:3000/devic
 - [ ] Wheel loops past the end; slide is smooth (~150 ms)
 - [ ] Select a status → "✓ Status" flash 1.5 s in that color → idle; master tablet/TV update within ~1 s
 - [ ] ← Back → idle, nothing changed
+- [ ] Quick tap opens the menu; tap selects the highlighted row
+- [ ] A firm press on the glass counts once (doesn't open the menu and immediately select a row)
+- [ ] Wiping across the screen or resting a finger on it does nothing
 - [ ] Leave the menu open 10 s → closes without changes
 - [ ] Change the op's status on a tablet → Dial updates within ~2 s
 - [ ] Unassign the provider → "Awaiting Assignment"; menu won't open
@@ -112,6 +115,7 @@ For each unit: plug in → **Upload** → pick its op on the screen → stick a 
 on the back → next. No edits between units, ~1 minute each.
 
 To move a Dial to another room later: hold the button 5 s and pick the new op.
+`TOUCH_ENABLED 0` in `config.h` turns touch off (button only).
 
 Things that DO need a re-flash of every unit: a new Wi-Fi password/SSID, or a
 new Pi address. Finish the Pi's static DHCP reservation before rollout so

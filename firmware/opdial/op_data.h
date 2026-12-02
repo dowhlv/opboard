@@ -13,6 +13,12 @@
   #error "config.h not found. Copy config.example.h to config.h in this folder and fill in your Wi-Fi details."
 #endif
 
+// Default for settings added after config.h was created — an existing
+// config.h from before TOUCH_ENABLED existed still compiles, with touch on.
+#ifndef TOUCH_ENABLED
+  #define TOUCH_ENABLED 1
+#endif
+
 // One entry of the server's "statuses" array: { key, label, abbr }.
 struct StatusDef {
   String key;

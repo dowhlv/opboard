@@ -15,8 +15,10 @@
 //
 // Controls (same as the simulator's buttons):
 //   Press           idle → open status menu; in menu → choose highlighted row
+//   Tap screen      same as Press, anywhere on the screen (TOUCH_ENABLED in config.h)
 //   Turn            in menu → move the wheel (does nothing while idle)
 //   Hold 5 seconds  open the op-number picker (to move a Dial to another room)
+//                   — physical button only; tapping can't trigger the hold
 // ═════════════════════════════════════════════════════════════════════════════
 #include <M5Dial.h>
 #include <Preferences.h>
@@ -85,6 +87,33 @@ static void showTransient(const String& text, uint32_t color, bool check) {
   transientCheck = check;
   transientUntil = millis() + TRANSIENT_MS;
   dirty = true;
+}
+
+// On the Dial the whole screen IS the button (the glass sits on the encoder's
+// click switch), so pressing it produces both a button click and a touch tap
+// for the same physical press. The 600 ms dedup window makes a firm press
+// count once instead of opening the menu and immediately selecting a row.
+// M5Unified's wasClicked() only fires for a touch that lifts within ~0.5 s
+// without sliding, so wipes and a resting finger are already ignored.
+static const uint32_t PRESS_DEDUP_MS = 600;
+static uint32_t lastButtonClick = 0, lastTouchTap = 0;
+
+static bool readPress() {
+  uint32_t now = millis();
+  bool button = M5Dial.BtnA.wasClicked();
+  bool tap = false;
+#if TOUCH_ENABLED
+  tap = M5Dial.Touch.getDetail().wasClicked();
+#endif
+  if (button) {
+    if (lastTouchTap && now - lastTouchTap < PRESS_DEDUP_MS) button = false;
+    lastButtonClick = now;
+  }
+  if (tap) {
+    if (M5Dial.BtnA.isPressed() || (lastButtonClick && now - lastButtonClick < PRESS_DEDUP_MS)) tap = false;
+    lastTouchTap = now;
+  }
+  return button || tap;
 }
 
 // ── Polling (poll() in device.html) ─────────────────────────────────────────
@@ -275,7 +304,7 @@ void loop() {
   netMaintain();                   // Wi-Fi watchdog
 
   int  steps   = readEncoderSteps();
-  bool clicked = M5Dial.BtnA.wasClicked();   // fires on release, short press only
+  bool clicked = readPress();                // button click OR a deduped touch tap
   bool held    = M5Dial.BtnA.wasHold();      // fires once after 5 s
 
   if (pickerOn) {

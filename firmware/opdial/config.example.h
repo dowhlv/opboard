@@ -33,3 +33,8 @@
 // way, set ENCODER_REVERSE to 1.
 #define ENCODER_COUNTS_PER_DETENT 2
 #define ENCODER_REVERSE 0
+
+// The Dial's whole screen is a touchscreen. 1 = a quick tap anywhere acts
+// like a button press; slides, wipes and long/resting touches are ignored.
+// 0 = button only.
+#define TOUCH_ENABLED 1
