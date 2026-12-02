@@ -169,9 +169,9 @@ const SM_DEFAULT=Object.fromEntries(INIT_STATUSES.map(s=>[s.key,s]));
 // for both the dim "off" and solid "on" states.
 function CheckoutIcon({color}){
   return(
-    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true" style={{color}}>
-      <circle cx="9.5" cy="4.6" r="2.6"/>
-      <path d="M4.8 11.2a4.7 4.3 0 0 1 9.4 0Z"/>
+    <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19" aria-hidden="true" style={{color}}>
+      <path fillRule="evenodd" d="M9.5 2.2C7.7 2.2 6.7 3.7 6.7 5.7C6.7 7.6 6.5 9.4 6 10.8L7.6 10.8L7.8 8L11.2 8L11.4 10.8L13 10.8C12.5 9.4 12.3 7.6 12.3 5.7C12.3 3.7 11.3 2.2 9.5 2.2Z M7.75 5.85a1.75 2.05 0 1 0 3.5 0a1.75 2.05 0 1 0 -3.5 0Z"/>
+      <path d="M7.5 11.2c.3-1.4 .9-2.1 2-2.1s1.7.7 2 2.1Z"/>
       <rect x="15.4" y="5.6" width="5" height="3.4" rx=".6"/>
       <rect x="17.4" y="8.8" width="1" height="2.4"/>
       <rect x="2" y="11" width="20" height="2.2" rx=".6"/>
