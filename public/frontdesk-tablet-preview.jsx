@@ -161,7 +161,7 @@ function ScaledWrapper({children,designW=1340,designH=800}){
 }
 
 
-const STATUSES=[{key:"ready",abbr:"Ready",numColor:"#4ade80",bg:"rgba(34,197,94,0.12)",border:"rgba(34,197,94,0.45)",glow:"0 0 20px rgba(74,222,128,0.4)"},{key:"treatment",abbr:"Reserved",numColor:"#60a5fa",bg:"rgba(59,130,246,0.12)",border:"rgba(59,130,246,0.45)",glow:"0 0 20px rgba(96,165,250,0.4)"},{key:"tpc",abbr:"TPC",numColor:"#9461f0",bg:"rgba(124,58,237,0.20)",border:"rgba(124,58,237,0.70)",glow:"0 0 20px rgba(148,97,240,0.4)"},{key:"pending",abbr:"Awaiting FA",numColor:"#ffa3e0",bg:"rgba(255,120,205,0.22)",border:"#ff8fd8",glow:"0 0 20px rgba(255,163,224,0.5)"},{key:"fa",abbr:"Reviewing FA",numColor:"#facc15",bg:"rgba(234,179,8,0.10)",border:"rgba(234,179,8,0.45)",glow:"0 0 20px rgba(250,204,21,0.4)"},{key:"dirty",abbr:"Dirty",numColor:"#ff2020",bg:"rgba(255,0,0,0.15)",border:"rgba(255,0,0,0.55)",glow:"0 0 20px rgba(255,0,0,0.5)"},{key:"awaiting",abbr:"Clean",numColor:"#111114",bg:"rgba(255,255,255,0.95)",border:"rgba(255,255,255,0.95)",glow:"0 0 20px rgba(255,255,255,0.4)"},{key:"inactive",abbr:"Not In Use",numColor:"#ffffff",bg:"rgba(80,80,90,0.40)",border:"rgba(130,130,145,0.50)",glow:"none"}];
+const STATUSES=[{key:"ready",abbr:"Ready",numColor:"#4ade80",bg:"rgba(34,197,94,0.12)",border:"rgba(34,197,94,0.45)",glow:"0 0 20px rgba(74,222,128,0.4)"},{key:"treatment",abbr:"Reserved",numColor:"#60a5fa",bg:"rgba(59,130,246,0.12)",border:"rgba(59,130,246,0.45)",glow:"0 0 20px rgba(96,165,250,0.4)"},{key:"tpc",abbr:"Tx Plan Complete",numColor:"#9461f0",bg:"rgba(124,58,237,0.20)",border:"rgba(124,58,237,0.70)",glow:"0 0 20px rgba(148,97,240,0.4)"},{key:"pending",abbr:"Awaiting FA",numColor:"#ffa3e0",bg:"rgba(255,120,205,0.22)",border:"#ff8fd8",glow:"0 0 20px rgba(255,163,224,0.5)"},{key:"fa",abbr:"Reviewing FA",numColor:"#facc15",bg:"rgba(234,179,8,0.10)",border:"rgba(234,179,8,0.45)",glow:"0 0 20px rgba(250,204,21,0.4)"},{key:"dirty",abbr:"Dirty",numColor:"#ff2020",bg:"rgba(255,0,0,0.15)",border:"rgba(255,0,0,0.55)",glow:"0 0 20px rgba(255,0,0,0.5)"},{key:"awaiting",abbr:"Clean",numColor:"#111114",bg:"rgba(255,255,255,0.95)",border:"rgba(255,255,255,0.95)",glow:"0 0 20px rgba(255,255,255,0.4)"},{key:"inactive",abbr:"Not In Use",numColor:"#ffffff",bg:"rgba(80,80,90,0.40)",border:"rgba(130,130,145,0.50)",glow:"none"}];
 const SM=Object.fromEntries(STATUSES.map(s=>[s.key,s]));
 // Needs-checkout corner-trigger icon. currentColor so the same markup works
 // for both the dim "off" and solid "on" states.
@@ -209,6 +209,30 @@ const REMINDER_MS = 10 * 60 * 1000;
 // Server version snapshot at first state broadcast. A subsequent mismatch
 // triggers location.reload() so deploys propagate to all open tablets.
 let CLIENT_VERSION = null;
+
+// Single-line label that shrinks its own font to fit a fixed width instead
+// of overflowing — e.g. "Tx Plan Complete" in the History legend's 100px
+// column, which every other status's shorter abbr already fits at 11px.
+// A no-op for any label that already fits: it never grows past fontSize.
+function ShrinkLabel({text, width, fontSize, minFontSize=7, style}){
+  const ref=useRef(null);
+  const[sz,setSz]=useState(fontSize);
+  useEffect(()=>{
+    const el=ref.current;
+    if(!el)return;
+    let cur=fontSize;
+    el.style.fontSize=cur+'px';
+    while(cur>minFontSize&&el.scrollWidth>el.clientWidth){
+      cur-=1;
+      el.style.fontSize=cur+'px';
+    }
+    setSz(cur);
+  },[text,width,fontSize,minFontSize]);
+  return(
+    <span ref={ref} style={{...style,fontSize:sz+'px',width,display:"inline-block",
+      overflow:"hidden",whiteSpace:"nowrap",textOverflow:"clip"}}>{text}</span>
+  );
+}
 
 // ── History Modal — working tabs + custom date range ─────────────────────────
 function HistoryModal({ ops, statuses, allOps, onClose }) {
@@ -300,7 +324,8 @@ function HistoryModal({ ops, statuses, allOps, onClose }) {
           const dc     = s.key==="awaiting" ? "#fff" : s.numColor;
           return (
             <div key={s.key} style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"10px"}}>
-              <span style={{fontSize:"11px",fontWeight:700,color:dc,width:"100px",textAlign:"right",whiteSpace:"nowrap"}}>{s.abbr}</span>
+              <ShrinkLabel text={s.abbr} width="100px" fontSize={11}
+                style={{fontWeight:700,color:dc,textAlign:"right"}}/>
               <div style={{flex:1,height:"8px",background:"rgba(255,255,255,0.06)",borderRadius:"4px",overflow:"hidden"}}>
                 <div style={{height:"100%",width:`${pct}%`,background:dc,borderRadius:"4px",transition:"width 0.5s ease"}}/>
               </div>

@@ -99,7 +99,7 @@ let CLIENT_VERSION = null;
 const STATUSES=[
   {key:"ready",    abbr:"Ready",       numColor:"#4ade80",bg:"rgba(34,197,94,0.12)",  border:"rgba(34,197,94,0.45)"},
   {key:"treatment",abbr:"Reserved",    numColor:"#60a5fa",bg:"rgba(59,130,246,0.12)", border:"rgba(59,130,246,0.45)"},
-  {key:"tpc",      abbr:"TPC",         numColor:"#9461f0",bg:"rgba(124,58,237,0.20)", border:"rgba(124,58,237,0.70)"},
+  {key:"tpc",      abbr:"Tx Plan Complete", numColor:"#9461f0",bg:"rgba(124,58,237,0.20)", border:"rgba(124,58,237,0.70)"},
   {key:"pending",  abbr:"Awaiting FA", numColor:"#ffa3e0",bg:"rgba(255,120,205,0.22)",border:"#ff8fd8"},
   {key:"fa",       abbr:"Reviewing FA",numColor:"#facc15",bg:"rgba(234,179,8,0.10)",  border:"rgba(234,179,8,0.45)"},
   {key:"dirty",    abbr:"Dirty",       numColor:"#ff2020",bg:"rgba(255,0,0,0.15)",    border:"rgba(255,0,0,0.55)"},
@@ -121,6 +121,30 @@ const elapsed=d=>{
   if(s<3600)return`${Math.floor(s/60)}m`;
   return`${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m`;
 };
+
+// Single-line status label that shrinks its own font to fit a target width
+// instead of wrapping to a second line — e.g. "Tx Plan Complete" against
+// the 390px design width, which every other status's shorter abbr already
+// fits at 28px. A no-op for any label that already fits on one line.
+function FitStatusLabel({text, maxFontSize, minFontSize=14, maxWidth, style}){
+  const ref=useRef(null);
+  const[sz,setSz]=useState(maxFontSize);
+  useEffect(()=>{
+    const el=ref.current;
+    if(!el)return;
+    let cur=maxFontSize;
+    el.style.fontSize=cur+'px';
+    while(cur>minFontSize&&el.scrollWidth>maxWidth){
+      cur-=1;
+      el.style.fontSize=cur+'px';
+    }
+    setSz(cur);
+  },[text,maxFontSize,minFontSize,maxWidth]);
+  return(
+    <div ref={ref} style={{...style,fontSize:sz+'px',maxWidth,whiteSpace:"nowrap",
+      overflow:"hidden"}}>{text}</div>
+  );
+}
 
 // ── Main Op Tablet ────────────────────────────────────────────────────────────
 function OpTablet(){
@@ -280,10 +304,9 @@ function OpTablet(){
           <button onMouseDown={()=>setShowStatusModal(true)}
             style={{background:'transparent',border:'none',cursor:'pointer',padding:'4px 16px',
               borderRadius:'8px'}}>
-            <div style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:'28px',letterSpacing:'0.15em',
-              color:textCol,opacity:0.85}}>
-              {cfg.abbr}
-            </div>
+            <FitStatusLabel text={cfg.abbr} maxFontSize={28} maxWidth={340}
+              style={{fontFamily:"'Bebas Neue',sans-serif",letterSpacing:'0.15em',
+                color:textCol,opacity:0.85}}/>
           </button>
 
           {/* Elapsed timer */}

@@ -93,7 +93,7 @@ function loadState() {
         // in place, between "treatment" and "pending", without touching any
         // other status (preserves admin color/label edits on the rest).
         if (Array.isArray(state.statuses) && !state.statuses.some(s => s && s.key === 'tpc')) {
-          const tpcEntry = {key:'tpc', label:'Tx Plan Complete', abbr:'TPC', numColor:'#9461f0',
+          const tpcEntry = {key:'tpc', label:'Tx Plan Complete', abbr:'Tx Plan Complete', numColor:'#9461f0',
             bg:'rgba(124,58,237,0.20)', border:'rgba(124,58,237,0.70)', glow:'0 0 28px rgba(148,97,240,0.4)',
             menuBg:'rgba(124,58,237,0.18)', menuBorder:'rgba(124,58,237,0.6)', menuHover:'rgba(124,58,237,0.28)'};
           const treatmentIdx = state.statuses.findIndex(s => s && s.key === 'treatment');
@@ -101,6 +101,19 @@ function loadState() {
           state.statuses = [...state.statuses.slice(0, insertAt), tpcEntry, ...state.statuses.slice(insertAt)];
           console.log('Migrated statuses: inserted "tpc" (Tx Plan Complete).');
           saveState();
+        }
+        // One-shot migration: the original tpc-insert migration above wrote
+        // abbr:'TPC' (a placeholder) before "Tx Plan Complete" was chosen as
+        // the actual display label everywhere. Fix up anything that already
+        // ran the old migration — only if abbr is still exactly "TPC", so a
+        // deliberate admin rename isn't clobbered.
+        {
+          const tpcIdx = Array.isArray(state.statuses) ? state.statuses.findIndex(s => s && s.key === 'tpc') : -1;
+          if (tpcIdx >= 0 && state.statuses[tpcIdx].abbr === 'TPC') {
+            state.statuses[tpcIdx] = {...state.statuses[tpcIdx], abbr: 'Tx Plan Complete'};
+            console.log('Migrated statuses: "tpc" abbr "TPC" → "Tx Plan Complete".');
+            saveState();
+          }
         }
         // One-shot migration: recolor "pending" (AWFA) from the old pink
         // (#ff69b4 family) to the new bubblegum palette — but ONLY if every
@@ -280,7 +293,7 @@ let state = {
   statuses: [
     {key:'ready',    label:'Ready',        abbr:'Ready',       numColor:'#4ade80',bg:'rgba(34,197,94,0.12)',  border:'rgba(34,197,94,0.45)',  glow:'0 0 28px rgba(74,222,128,0.35)', menuBg:'rgba(34,197,94,0.18)',  menuBorder:'rgba(34,197,94,0.6)',  menuHover:'rgba(34,197,94,0.28)' },
     {key:'treatment',label:'In Progress',  abbr:'In Progress', numColor:'#60a5fa',bg:'rgba(59,130,246,0.12)', border:'rgba(59,130,246,0.45)', glow:'0 0 28px rgba(96,165,250,0.35)', menuBg:'rgba(59,130,246,0.18)', menuBorder:'rgba(59,130,246,0.6)', menuHover:'rgba(59,130,246,0.28)'},
-    {key:'tpc',      label:'Tx Plan Complete', abbr:'TPC',      numColor:'#9461f0',bg:'rgba(124,58,237,0.20)', border:'rgba(124,58,237,0.70)', glow:'0 0 28px rgba(148,97,240,0.4)',  menuBg:'rgba(124,58,237,0.18)', menuBorder:'rgba(124,58,237,0.6)', menuHover:'rgba(124,58,237,0.28)'},
+    {key:'tpc',      label:'Tx Plan Complete', abbr:'Tx Plan Complete', numColor:'#9461f0',bg:'rgba(124,58,237,0.20)', border:'rgba(124,58,237,0.70)', glow:'0 0 28px rgba(148,97,240,0.4)',  menuBg:'rgba(124,58,237,0.18)', menuBorder:'rgba(124,58,237,0.6)', menuHover:'rgba(124,58,237,0.28)'},
     {key:'pending',  label:'Awaiting FA',  abbr:'Awaiting FA', numColor:'#ffa3e0',bg:'rgba(255,120,205,0.22)',border:'#ff8fd8',               glow:'0 0 28px rgba(255,163,224,0.5)', menuBg:'rgba(255,143,216,0.18)',menuBorder:'rgba(255,143,216,0.6)',menuHover:'rgba(255,143,216,0.28)'},
     {key:'fa',       label:'Reviewing FA', abbr:'Reviewing FA',numColor:'#facc15',bg:'rgba(234,179,8,0.10)',  border:'rgba(234,179,8,0.45)',  glow:'0 0 28px rgba(250,204,21,0.4)',  menuBg:'rgba(234,179,8,0.18)',  menuBorder:'rgba(234,179,8,0.6)',  menuHover:'rgba(234,179,8,0.28)' },
     {key:'dirty',    label:'Vacant Dirty', abbr:'Dirty',       numColor:'#ff2020',bg:'rgba(255,0,0,0.15)',    border:'rgba(255,0,0,0.55)',    glow:'0 0 28px rgba(255,0,0,0.5)',     menuBg:'rgba(255,0,0,0.18)',    menuBorder:'rgba(255,0,0,0.6)',    menuHover:'rgba(255,0,0,0.28)'   },

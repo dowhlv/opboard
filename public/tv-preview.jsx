@@ -250,7 +250,7 @@ function ScaledWrapper({children,designW=1920,designH=1080}){
 const STATUSES = [
   { key:"ready",    label:"Ready",        abbr:"Ready",  numColor:"#4ade80", bg:"rgba(34,197,94,0.15)",   border:"rgba(34,197,94,0.5)",    glow:"0 0 30px rgba(74,222,128,0.4)"  },
   { key:"treatment",label:"Reserved",  abbr:"Reserved",   numColor:"#60a5fa", bg:"rgba(59,130,246,0.15)",  border:"rgba(59,130,246,0.5)",   glow:"0 0 30px rgba(96,165,250,0.4)"  },
-  { key:"tpc",      label:"Tx Plan Complete", abbr:"TPC", numColor:"#9461f0", bg:"rgba(124,58,237,0.20)", border:"rgba(124,58,237,0.70)",  glow:"0 0 30px rgba(148,97,240,0.4)" },
+  { key:"tpc",      label:"Tx Plan Complete", abbr:"Tx Plan Complete", numColor:"#9461f0", bg:"rgba(124,58,237,0.20)", border:"rgba(124,58,237,0.70)",  glow:"0 0 30px rgba(148,97,240,0.4)" },
   { key:"pending",  label:"Awaiting FA",  abbr:"Awaiting FA", numColor:"#ffa3e0", bg:"rgba(255,120,205,0.22)", border:"#ff8fd8",            glow:"0 0 30px rgba(255,163,224,0.5)" },
   { key:"fa",       label:"Reviewing FA", abbr:"Reviewing FA",   numColor:"#facc15", bg:"rgba(234,179,8,0.12)",   border:"rgba(234,179,8,0.5)",    glow:"0 0 30px rgba(250,204,21,0.4)"  },
   { key:"dirty",    label:"Vacant Dirty", abbr:"Dirty",   numColor:"#ff2020", bg:"rgba(255,0,0,0.18)",     border:"rgba(255,0,0,0.6)",      glow:"0 0 30px rgba(255,0,0,0.5)"    },
