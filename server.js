@@ -66,6 +66,7 @@ function loadState() {
         if (!isPlainObj(state.providerDefaults)) state.providerDefaults = defaults.providerDefaults;
         if (!isPlainObj(state.providerColors))   state.providerColors = defaults.providerColors;
         if (!isPlainObj(state.customProcedureTally)) state.customProcedureTally = {};
+        if (!isPlainObj(state.deviceDisplay))    state.deviceDisplay = {...defaults.deviceDisplay};
         // Normalize all timestamps to numbers
         Object.keys(state.ops).forEach(k => {
           const ts = state.ops[k].ts;
@@ -112,6 +113,24 @@ function loadState() {
           if (tpcIdx >= 0 && state.statuses[tpcIdx].abbr === 'TPC') {
             state.statuses[tpcIdx] = {...state.statuses[tpcIdx], abbr: 'Tx Plan Complete'};
             console.log('Migrated statuses: "tpc" abbr "TPC" → "Tx Plan Complete".');
+            saveState();
+          }
+        }
+        // One-shot migration: fill in any deviceDisplay keys missing from a
+        // persisted object (whole-object field, same replace-on-save pattern
+        // as providerDefaults/providerColors — a future admin edit to any one
+        // field would otherwise persist an object missing all the others).
+        // Preserves every key an admin has already set; only adds what's new.
+        {
+          let addedDisplayKeys = [];
+          Object.keys(defaults.deviceDisplay).forEach(k => {
+            if (!(k in state.deviceDisplay)) {
+              state.deviceDisplay[k] = defaults.deviceDisplay[k];
+              addedDisplayKeys.push(k);
+            }
+          });
+          if (addedDisplayKeys.length) {
+            console.log(`Migrated deviceDisplay: added missing key(s) ${addedDisplayKeys.join(', ')}.`);
             saveState();
           }
         }
@@ -239,6 +258,16 @@ function localDateStr(d = new Date()) {
   const p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
 }
+// Minutes since midnight in America/Los_Angeles (DST-aware), sent to hardware
+// devices so they can fall back to it if their own NTP sync hasn't happened.
+function laMinuteOfDay(d = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', hour: 'numeric', minute: 'numeric', hour12: false,
+  }).formatToParts(d);
+  const h = Number(parts.find(p => p.type === 'hour').value) % 24; // ICU can report "24" at midnight
+  const m = Number(parts.find(p => p.type === 'minute').value);
+  return h * 60 + m;
+}
 function dailyReset() {
   try {
     Object.keys(state.ops).forEach(k => {
@@ -319,6 +348,18 @@ let state = {
   providerOpOrder: {}, // per-provider custom op order: {provider: [opId,...]}; resets daily
   lastResetDate: null, // H1: local YYYY-MM-DD of the last completed daily reset
   customProcedureTally: {}, // {procedureName(lowercased,trimmed): count}; persists across days for admin review
+  // M5Dial dim/sleep schedule — no Admin UI yet; edit here or add a
+  // setDeviceDisplay socket handler + menu item later (see MasterMenu's item
+  // list) following the same whole-object-replace pattern as
+  // setProviderDefaults/setProviderColors.
+  deviceDisplay: {
+    sleepStart: '19:00',           // local America/Los_Angeles, every day
+    sleepEnd: '07:30',
+    idleDimSeconds: 60,            // FULL -> DIM after this long idle (daytime)
+    dimBrightnessPct: 30,          // DIM brightness, as % of full
+    wakeDurationSeconds: 60,       // at night: how long FULL stays lit before SLEEP
+    wakeOnStatusChange: true,      // a server-side status change wakes the dial
+  },
 };
 loadState();
 
@@ -485,6 +526,8 @@ function buildOpPayload(num) {
     status: o.status || 'awaiting',
     apptTypes: Array.isArray(o.apptTypes) ? o.apptTypes : [],
     statuses: state.statuses.filter(s => s.key !== 'inactive').map(s => ({ key: s.key, label: s.label, abbr: s.abbr })),
+    deviceDisplay: state.deviceDisplay,
+    serverMinuteOfDay: laMinuteOfDay(),
   };
 }
 

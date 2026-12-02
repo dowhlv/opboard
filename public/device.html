@@ -89,6 +89,18 @@
     let menuClosedAt = 0;   // last time the menu closed or a status saved — turn-to-reopen debounce
     let transient = null;   // {text, color, until} e.g. "✓ Dirty" / "No Provider"
 
+    // ── Display power (dim/sleep) ─────────────────────────────────────────
+    // "older server" fallback — same shape/values as server.js's default.
+    const DEFAULT_DEVICE_DISPLAY = {
+      sleepStart: '19:00', sleepEnd: '07:30',
+      idleDimSeconds: 60, dimBrightnessPct: 30,
+      wakeDurationSeconds: 60, wakeOnStatusChange: true,
+    };
+    function deviceDisplaySettings(){ return (data && data.deviceDisplay) || DEFAULT_DEVICE_DISPLAY; }
+    let displayPower = 'full';   // 'full' | 'dim' | 'sleep'
+    let lastActivityAt = Date.now();
+    let lastStatusSeen = null, lastStatusKnown = false;
+
     function statusLabel(key){
       const found = (data && data.statuses || []).find(s => s.key === key);
       if (!found) return key;
@@ -254,15 +266,74 @@
       wrapText(transient.text, CX, CY + 8, 170, 24);
     }
 
+    // ── Display power (dim/sleep) — mirrors opdial.ino's state machine ──────
+    function parseHHMM(s, fallbackMin){
+      const m = /^(\d{1,2}):(\d{2})$/.exec(s || '');
+      if (!m) return fallbackMin;
+      const h = +m[1], mi = +m[2];
+      if (h < 0 || h > 23 || mi < 0 || mi > 59) return fallbackMin;
+      return h * 60 + mi;
+    }
+    function nowMinuteOfDay(){ const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+    function inSleepWindow(cfg, nowMin){
+      const start = parseHHMM(cfg.sleepStart, 19 * 60);
+      const end   = parseHHMM(cfg.sleepEnd,   7 * 60 + 30);
+      if (start === end) return false;                         // degenerate config — never sleep
+      return start > end ? (nowMin >= start || nowMin < end)    // wraps midnight
+                          : (nowMin >= start && nowMin < end);
+    }
+    function setDisplayPower(p){
+      if (displayPower === p) return;
+      displayPower = p;
+      render();
+    }
+    // Any input (turn, press, touch), or a wakeOnStatusChange — goes full and
+    // resets the idle clock. The browser clock is always "synced" — no NTP
+    // fail-safe needed here the way the firmware needs one.
+    function wake(){
+      lastActivityAt = Date.now();
+      setDisplayPower('full');
+    }
+    function updateDisplayPower(){
+      const cfg = deviceDisplaySettings();
+      const idleMs = Date.now() - lastActivityAt;
+      const sleepEligible = inSleepWindow(cfg, nowMinuteOfDay());
+      if (sleepEligible){
+        // Night: full -> sleep directly after wakeDurationSeconds; no dim here.
+        if (idleMs >= cfg.wakeDurationSeconds * 1000) setDisplayPower('sleep');
+        else if (displayPower === 'dim') setDisplayPower('full');
+      } else {
+        // Day: full -> dim after idleDimSeconds; sleep never happens here.
+        if (displayPower === 'sleep') wake();   // sleepEnd passed — don't stay dark through the day
+        else if (displayPower === 'full' && idleMs >= cfg.idleDimSeconds * 1000) setDisplayPower('dim');
+      }
+    }
+    setInterval(updateDisplayPower, 1000);
+
     function render(){
-      if (offline){ drawOverlay('Offline', '#f87171'); hintEl.textContent = 'Retrying…'; return; }
-      if (unknownOp){ drawOverlay('UNKNOWN OP', '#f59e0b'); hintEl.textContent = ''; return; }
-      if (!data){ drawOverlay('Loading…', '#555'); hintEl.textContent = ''; return; }
-      if (transient && Date.now() < transient.until){ drawTransient(); hintEl.textContent = ''; return; }
-      if (!data.enabled){ drawOverlay('Inactive', colorFor('inactive').color); hintEl.textContent = ''; return; }
-      if (data.provider == null){ drawOverlay('Awaiting Assignment', colorFor('awaiting').color); hintEl.textContent = ''; return; }
-      if (menuOpen){ drawMenu(); hintEl.textContent = 'Turn to move • Press to select'; return; }
-      drawIdle(); hintEl.textContent = 'Press for menu';
+      if (displayPower === 'sleep'){
+        ctx.clearRect(0, 0, SIZE, SIZE);
+        ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.arc(CX, CY, SIZE/2, 0, Math.PI*2); ctx.fill();
+        hintEl.textContent = '';
+        return;
+      }
+      if (offline){ drawOverlay('Offline', '#f87171'); hintEl.textContent = 'Retrying…'; }
+      else if (unknownOp){ drawOverlay('UNKNOWN OP', '#f59e0b'); hintEl.textContent = ''; }
+      else if (!data){ drawOverlay('Loading…', '#555'); hintEl.textContent = ''; }
+      else if (transient && Date.now() < transient.until){ drawTransient(); hintEl.textContent = ''; }
+      else if (!data.enabled){ drawOverlay('Inactive', colorFor('inactive').color); hintEl.textContent = ''; }
+      else if (data.provider == null){ drawOverlay('Awaiting Assignment', colorFor('awaiting').color); hintEl.textContent = ''; }
+      else if (menuOpen){ drawMenu(); hintEl.textContent = 'Turn to move • Press to select'; }
+      else { drawIdle(); hintEl.textContent = 'Press for menu'; }
+
+      if (displayPower === 'dim'){
+        const cfg = deviceDisplaySettings();
+        const darken = Math.min(0.85, Math.max(0, 1 - cfg.dimBrightnessPct / 100));
+        ctx.beginPath(); ctx.arc(CX, CY, SIZE/2, 0, Math.PI*2);
+        ctx.fillStyle = `rgba(0,0,0,${darken})`;
+        ctx.fill();
+      }
     }
 
     // ── Polling ────────────────────────────────────────────────────────────
@@ -276,9 +347,13 @@
         } else if (!res.ok) {
           throw new Error('http ' + res.status);
         } else {
-          data = await res.json();
+          const body = await res.json();
+          const statusChanged = data && lastStatusKnown && body.status !== lastStatusSeen;
+          data = body;
+          lastStatusSeen = body.status; lastStatusKnown = true;
           offline = false;
           unknownOp = false;
+          if (statusChanged && deviceDisplaySettings().wakeOnStatusChange) wake();
         }
       } catch (e) {
         offline = true;
@@ -348,6 +423,9 @@
         const body = await res.json().catch(() => ({}));
         if (res.ok){
           data = body;
+          // We set this status ourselves — not a wakeOnStatusChange event,
+          // and the display is already active — just keep tracking in sync.
+          lastStatusSeen = body.status; lastStatusKnown = true;
           showTransient('✓ ' + statusLabel(key), displayColor(key), 1500);
         } else if (res.status === 409){
           const msg = body.error === 'op_inactive' ? 'Op Inactive'
@@ -367,6 +445,10 @@
     // it is discarded, not applied as a highlight move.
     const TURN_OPEN_DEBOUNCE_MS = 300;
     function turn(dir){
+      // First input while asleep only wakes it — must not also open the menu,
+      // move the highlight, or select anything.
+      if (displayPower === 'sleep'){ wake(); return; }
+      wake();
       if (transient) return;   // mirrors press()'s flash guard
       if (offline || unknownOp || !data) return;
       if (!menuOpen){
@@ -382,6 +464,10 @@
       animateMenuTo(menuAbsIndex);
     }
     function press(){
+      // First input while asleep only wakes it — must not also open the menu,
+      // move the highlight, or select anything.
+      if (displayPower === 'sleep'){ wake(); return; }
+      wake();
       if (transient) return;   // mirrors the firmware's onPress guard — without
       // it, a press during the "✓ Saved" flash would open the menu underneath it.
       if (offline || unknownOp || !data) return;
