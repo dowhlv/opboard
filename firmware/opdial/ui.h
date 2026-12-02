@@ -23,6 +23,7 @@ struct MenuItem {
 };
 
 void uiBegin(uint8_t brightness);   // creates the sprite, loads fonts
+void uiSetBrightness(uint8_t level); // runtime brightness change (dim/sleep)
 void uiPresent();                    // pushes the sprite to the screen
 
 void uiDrawIdle(const OpData& d);

@@ -17,6 +17,19 @@ bool netConnected();
 // e.g. "10.55.38.57", or "" when not connected. Shown on the op-picker screen.
 String netIp();
 
+// Starts NTP sync against TZ_STRING/NTP_SERVER (net.cpp). Call once in
+// setup(), after netBegin() — syncing is async and keeps retrying on its own
+// once Wi-Fi is up; this just has to be called once.
+void timeBegin();
+
+// True once NTP has actually synced. False forever if it never has (no
+// internet route to the NTP server, etc.) — callers must fail safe on false.
+bool timeSynced();
+
+// Local minute-of-day (0..1439) from the synced NTP clock. Only meaningful
+// when timeSynced() is true.
+int nowMinuteOfDay();
+
 // GET /api/op/:num
 enum class GetResult { Ok, NotFound, Failed };
 GetResult apiGetOp(int opNum, OpData& out);

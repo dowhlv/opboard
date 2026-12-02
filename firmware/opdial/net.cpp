@@ -43,6 +43,32 @@ bool netConnected() { return WiFi.status() == WL_CONNECTED; }
 
 String netIp() { return netConnected() ? WiFi.localIP().toString() : String(""); }
 
+// ── Time (NTP) ────────────────────────────────────────────────────────────────
+// Dim/sleep scheduling needs a real wall clock. ESP32's SNTP client is async
+// and keeps retrying on its own once started — configTzTime() just has to be
+// called once; it doesn't need Wi-Fi to already be connected.
+static const char* NTP_SERVER = "pool.ntp.org";
+static const char* TZ_STRING  = "PST8PDT,M3.2.0,M11.1.0";
+
+void timeBegin() {
+  configTzTime(TZ_STRING, NTP_SERVER);
+}
+
+// time(nullptr) stays small (seconds since 1970, pre-sync default) until
+// SNTP actually lands a reply. ~2020-09-13 is comfortably past any firmware
+// build date and comfortably before any real synced time, so it's a safe
+// one-sided threshold with no risk of a false positive.
+bool timeSynced() {
+  return time(nullptr) > 1600000000;
+}
+
+int nowMinuteOfDay() {
+  time_t now = time(nullptr);
+  struct tm t;
+  localtime_r(&now, &t);
+  return t.tm_hour * 60 + t.tm_min;
+}
+
 // Fills `out` from the JSON shape returned by both GET and POST.
 static bool parseOpJson(const String& body, OpData& out) {
   JsonDocument doc;
@@ -68,6 +94,17 @@ static bool parseOpJson(const String& body, OpData& out) {
     sd.abbr  = s["abbr"]  | "";
     if (sd.key.length()) d.statuses.push_back(sd);
   }
+  // d.deviceDisplay's member defaults (op_data.h) ARE the older-server
+  // fallback — any field missing from the JSON (or the whole object missing)
+  // leaves that member at its default via the `|` operator below.
+  JsonVariant dd = doc["deviceDisplay"];
+  d.deviceDisplay.sleepStart          = dd["sleepStart"]          | d.deviceDisplay.sleepStart;
+  d.deviceDisplay.sleepEnd            = dd["sleepEnd"]            | d.deviceDisplay.sleepEnd;
+  d.deviceDisplay.idleDimSeconds      = dd["idleDimSeconds"]      | d.deviceDisplay.idleDimSeconds;
+  d.deviceDisplay.dimBrightnessPct    = dd["dimBrightnessPct"]    | d.deviceDisplay.dimBrightnessPct;
+  d.deviceDisplay.wakeDurationSeconds = dd["wakeDurationSeconds"] | d.deviceDisplay.wakeDurationSeconds;
+  d.deviceDisplay.wakeOnStatusChange  = dd["wakeOnStatusChange"]  | d.deviceDisplay.wakeOnStatusChange;
+  d.serverMinuteOfDay = doc["serverMinuteOfDay"] | -1;
   out = d;
   return true;
 }

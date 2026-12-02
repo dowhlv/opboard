@@ -26,6 +26,18 @@ struct StatusDef {
   String abbr;
 };
 
+// The server's "deviceDisplay" object. Default member values here ARE the
+// "older server" fallback — if a GET/POST response has no deviceDisplay at
+// all, parseOpJson() never touches these and they stay at these defaults.
+struct DeviceDisplaySettings {
+  String sleepStart = "19:00";   // local America/Los_Angeles, every day
+  String sleepEnd   = "07:30";
+  int    idleDimSeconds      = 60;
+  int    dimBrightnessPct    = 30;
+  int    wakeDurationSeconds = 60;
+  bool   wakeOnStatusChange  = true;
+};
+
 // Mirrors the JSON payload of GET /api/op/:num (and the POST response).
 struct OpData {
   int    op = 0;
@@ -35,6 +47,8 @@ struct OpData {
   String status;                  // current status key, e.g. "dirty"
   std::vector<String> apptTypes;
   std::vector<StatusDef> statuses; // in server order; 'inactive' never included
+  DeviceDisplaySettings deviceDisplay;
+  int    serverMinuteOfDay = -1;  // -1 = not sent (older server); else 0..1439, America/Los_Angeles
 };
 
 // Same as statusLabel() in device.html: abbr, else label, else the raw key.

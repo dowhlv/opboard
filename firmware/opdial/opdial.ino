@@ -20,6 +20,11 @@
 //                   the highlight); in menu → move the wheel
 //   Hold 5 seconds  open the op-number picker (to move a Dial to another room)
 //                   — physical button only; tapping can't trigger the hold
+//
+// Display power: FULL -> (idle) -> DIM during the day; FULL -> (idle) -> off
+// (SLEEP) during the configured sleepStart..sleepEnd window. Any input wakes
+// to FULL and acts normally — EXCEPT the first input after SLEEP, which only
+// wakes the screen (see updateDisplayPower() / the wokeFromSleep check below).
 // ═════════════════════════════════════════════════════════════════════════════
 #include <M5Dial.h>
 #include <Preferences.h>
@@ -70,6 +75,18 @@ static bool     pollNow = true;
 static bool     dirty = true;           // something changed → redraw
 static long     encoderLast = 0;
 
+// ── Display power (dim/sleep) ───────────────────────────────────────────────
+enum class DisplayPower { Full, Dim, Sleep };
+static DisplayPower displayPower = DisplayPower::Full;
+static uint32_t lastActivityAt = 0;     // last turn/press/touch, or a wakeOnStatusChange
+static bool     lastStatusKnown = false; // guards the very first poll from a false "changed"
+static String   lastStatusSeen;
+
+// Fallback wall clock when NTP hasn't synced: the last serverMinuteOfDay the
+// Pi sent (America/Los_Angeles), extrapolated forward by elapsed millis().
+static int      lastServerMinuteOfDay = -1;
+static uint32_t lastServerMinuteAt    = 0;
+
 // ── Small helpers ───────────────────────────────────────────────────────────
 static long wrapIndex(long i, long n) { return ((i % n) + n) % n; }
 
@@ -118,6 +135,95 @@ static bool readPress() {
   return button || tap;
 }
 
+// ── Display power (dim/sleep) ───────────────────────────────────────────────
+// "HH:MM" -> minutes since midnight; fallback on anything malformed.
+static int parseHHMM(const String& s, int fallback) {
+  int colon = s.indexOf(':');
+  if (colon < 1) return fallback;
+  int h = s.substring(0, colon).toInt();
+  int m = s.substring(colon + 1).toInt();
+  if (h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+  return h * 60 + m;
+}
+
+static bool inSleepWindow(const DeviceDisplaySettings& cfg, int nowMin) {
+  int start = parseHHMM(cfg.sleepStart, 19 * 60);
+  int end   = parseHHMM(cfg.sleepEnd,   7 * 60 + 30);
+  if (start == end) return false;                       // degenerate config — never sleep
+  if (start > end) return nowMin >= start || nowMin < end; // wraps midnight
+  return nowMin >= start && nowMin < end;
+}
+
+// Any usable wall-clock source at all? False -> never sleep (fail-safe).
+static bool haveTimeOfDay() {
+  return timeSynced() || lastServerMinuteOfDay >= 0;
+}
+// NTP if we have it; otherwise the last server timestamp, advanced by
+// elapsed time since it arrived. Only call when haveTimeOfDay() is true.
+static int currentMinuteOfDay() {
+  if (timeSynced()) return nowMinuteOfDay();
+  uint32_t elapsedMin = (millis() - lastServerMinuteAt) / 60000;
+  return ((lastServerMinuteOfDay + (int)elapsedMin) % 1440 + 1440) % 1440;
+}
+
+static void applyDisplayPower() {
+  uint8_t level;
+  switch (displayPower) {
+    case DisplayPower::Full:  level = BACKLIGHT_BRIGHTNESS; break;
+    case DisplayPower::Dim:   level = (uint8_t)((uint32_t)BACKLIGHT_BRIGHTNESS * data.deviceDisplay.dimBrightnessPct / 100); break;
+    default:                  level = 0; break;   // Sleep
+  }
+  uiSetBrightness(level);
+}
+static void setDisplayPower(DisplayPower p) {
+  if (displayPower == p) return;
+  displayPower = p;
+  applyDisplayPower();
+}
+// Any input (turn, press, touch), or a wakeOnStatusChange — goes FULL and
+// resets the idle clock. Called from loop() for physical input and from
+// poll() when the server-side status changes under wakeOnStatusChange.
+static void wake() {
+  lastActivityAt = millis();
+  setDisplayPower(DisplayPower::Full);
+}
+
+// Captures the server's wall-clock hint from any successful GET/POST, for
+// the NTP-not-synced fallback.
+static void recordServerTime(const OpData& d) {
+  if (d.serverMinuteOfDay < 0) return;
+  lastServerMinuteOfDay = d.serverMinuteOfDay;
+  lastServerMinuteAt = millis();
+}
+
+// Re-evaluates FULL/DIM/SLEEP once per loop. Suspended while the op picker
+// is open (openPicker() forces FULL and nothing here runs until it closes).
+static void updateDisplayPower() {
+  uint32_t idleMs = millis() - lastActivityAt;
+  bool sleepEligible = haveTimeOfDay() && inSleepWindow(data.deviceDisplay, currentMinuteOfDay());
+
+  if (sleepEligible) {
+    // Night: FULL -> SLEEP directly after wakeDurationSeconds; no DIM here.
+    if (idleMs >= (uint32_t)data.deviceDisplay.wakeDurationSeconds * 1000) {
+      setDisplayPower(DisplayPower::Sleep);
+    } else if (displayPower == DisplayPower::Dim) {
+      // The window just started while daytime idling had already dimmed it —
+      // night has no DIM state, so go back to FULL until the threshold above.
+      setDisplayPower(DisplayPower::Full);
+    }
+  } else {
+    // Day: FULL -> DIM after idleDimSeconds; SLEEP never happens here.
+    if (displayPower == DisplayPower::Sleep) {
+      // sleepEnd just passed with nobody touching it — don't stay dark
+      // through the day; wake on its own and restart the daytime idle timer.
+      wake();
+    } else if (displayPower == DisplayPower::Full
+               && idleMs >= (uint32_t)data.deviceDisplay.idleDimSeconds * 1000) {
+      setDisplayPower(DisplayPower::Dim);
+    }
+  }
+}
+
 // ── Polling (poll() in device.html) ─────────────────────────────────────────
 static void poll() {
   lastPoll = millis();
@@ -130,9 +236,14 @@ static void poll() {
   }
   OpData fresh;
   switch (apiGetOp(opNum, fresh)) {
-    case GetResult::Ok:
+    case GetResult::Ok: {
+      bool statusChanged = hasData && lastStatusKnown && fresh.status != lastStatusSeen;
       data = fresh; hasData = true; offline = false; unknownOp = false;
+      lastStatusSeen = fresh.status; lastStatusKnown = true;
+      recordServerTime(fresh);
+      if (statusChanged && data.deviceDisplay.wakeOnStatusChange) wake();
       break;
+    }
     case GetResult::NotFound:
       unknownOp = true; offline = false; hasData = false;
       break;
@@ -197,6 +308,10 @@ static void selectStatus(const String& key) {
   switch (apiSetStatus(opNum, key, fresh)) {
     case PostResult::Ok:
       data = fresh; hasData = true;
+      // We set this status ourselves — not a wakeOnStatusChange event, and
+      // the dial is already active, so just keep the tracking in sync.
+      lastStatusSeen = fresh.status; lastStatusKnown = true;
+      recordServerTime(fresh);
       showTransient(statusLabelFor(data, key), statusColor(key), true);
       break;
     case PostResult::NoProvider: showTransient("No Provider", COLOR_ERROR, false); break;
@@ -252,6 +367,7 @@ static void openPicker() {
   pickerLastInput = millis();
   menuOpen = false;
   sliding = false;
+  wake();   // the picker must always be visible, regardless of dim/sleep state
   dirty = true;
 }
 
@@ -313,7 +429,9 @@ void setup() {
 
   encoderLast = M5Dial.Encoder.read();
   netBegin(opNum);
+  timeBegin();                     // async NTP sync; keeps retrying on its own
 
+  lastActivityAt = millis();
   if (opNum < 1) openPicker();     // brand-new unit: choose its op first
   render();
 }
@@ -331,8 +449,18 @@ void loop() {
     static uint32_t lastPickerDraw = 0;      // refresh the Wi-Fi line once a second
     if (millis() - lastPickerDraw > 1000) { lastPickerDraw = millis(); dirty = true; }
   } else {
-    if (held) openPicker();
-    else {
+    // Any input wakes to FULL. If it arrived while SLEEP, that's ALL it
+    // does this iteration — it must not also open the menu, move the
+    // highlight, or select anything (held/turn/press below are skipped).
+    bool anyInput = (steps != 0) || clicked;
+    bool wokeFromSleep = anyInput && (displayPower == DisplayPower::Sleep);
+    if (anyInput) wake();
+
+    if (wokeFromSleep) {
+      // consumed — wake() above already handled it
+    } else if (held) {
+      openPicker();
+    } else {
       if (steps) onTurn(steps);
       if (clicked) onPress();
     }
@@ -340,6 +468,7 @@ void loop() {
     if (menuOpen && millis() - menuLastInput > MENU_TIMEOUT_MS) closeMenu();
     if (transientOn && (long)(millis() - transientUntil) >= 0) { transientOn = false; dirty = true; }
     updateSlide();
+    updateDisplayPower();
 
     // Poll every 2 s, paused while the menu is open.
     if (!menuOpen && (pollNow || millis() - lastPoll >= POLL_MS)) poll();

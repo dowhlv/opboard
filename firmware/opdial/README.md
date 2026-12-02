@@ -106,6 +106,37 @@ Open the simulator for the same op side by side: `http://10.55.38.220:3000/devic
 - [ ] Turn the Wi-Fi AP off/on (or walk out of range) → "Offline" → recovers by itself
 - [ ] Hold the button 5 s → op picker; pick an invalid number (e.g. one the server doesn't have) → "UNKNOWN OP"
 - [ ] Leave it on overnight → still awake and updating in the morning
+- [ ] Idle for `idleDimSeconds` (default 60 s) during the day → dims to `dimBrightnessPct`; any input → full brightness immediately, and that same input still acts normally (opens the menu, etc.)
+- [ ] During the `sleepStart`–`sleepEnd` window (default 19:00–07:30), idle for `wakeDurationSeconds` (default 60 s) → backlight off (no dimming step at night)
+- [ ] While asleep, the *first* turn/press/tap only wakes it to full brightness — it must not open the menu, move the highlight, or select anything. A second input right after acts normally
+- [ ] Change the op's status from a tablet while asleep, at night → wakes to full (if `wakeOnStatusChange`), then goes back to sleep after another `wakeDurationSeconds` of no input
+- [ ] Let `sleepEnd` pass with nobody touching the dial → wakes to full on its own (never stays dark through the day)
+- [ ] Pull the Wi-Fi/Pi connection before NTP has ever synced (e.g. right after a factory-reset flash with no internet route) → the dial should keep polling the Pi and use its `serverMinuteOfDay` for the schedule instead; if *neither* NTP nor a server timestamp is available yet, it must stay lit (dim at most, never fully asleep) rather than guess
+- [ ] Open the op-number picker (hold 5 s) while dim or asleep → always shows at full brightness, and stays full for as long as the picker is open
+
+## Display dim/sleep
+
+Settings (`sleepStart`, `sleepEnd`, `idleDimSeconds`, `dimBrightnessPct`,
+`wakeDurationSeconds`, `wakeOnStatusChange`) come from the Pi in the same
+`GET /api/op/:num` / `POST .../status` payload as everything else — there's
+no Admin UI for them yet (see `server.js`'s `deviceDisplay` comment for where
+one would go); edit the defaults in `server.js` and restart `opboard` to
+change them for every Dial at once.
+
+**Time source, in priority order:**
+1. **NTP** (`pool.ntp.org`, TZ `PST8PDT,M3.2.0,M11.1.0`) — started once in
+   `setup()`, syncs asynchronously and keeps retrying on its own.
+2. **Fallback:** if NTP hasn't synced yet, the dial uses the `serverMinuteOfDay`
+   from the most recent successful `GET`/`POST` response (America/Los_Angeles,
+   computed on the Pi), advanced by however many minutes have passed
+   (`millis()`) since that response arrived. This is what keeps the schedule
+   working across a Dial reboot before NTP has had a chance to resync, as
+   long as the dial can still reach the Pi.
+3. **Neither available** (no NTP, and either no successful poll yet or the Pi
+   has been unreachable since boot): the dial **never sleeps** — it still
+   dims on the normal daytime timer, but the backlight never goes fully off.
+   This is the fail-safe: the screen should never go dark from a clock the
+   dial isn't actually sure of.
 
 ## Rolling out 10 units
 

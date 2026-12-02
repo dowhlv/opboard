@@ -119,6 +119,8 @@ void uiBegin(uint8_t brightness) {
   }
 }
 
+void uiSetBrightness(uint8_t level) { M5Dial.Display.setBrightness(level); }
+
 void uiPresent() { canvas.pushSprite(0, 0); }
 
 // ── Primitives (clearScreen / fillBg / drawRing in device.html) ──────────────
