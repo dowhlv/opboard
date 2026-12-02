@@ -16,7 +16,8 @@
 // Controls (same as the simulator's buttons):
 //   Press           idle → open status menu; in menu → choose highlighted row
 //   Tap screen      same as Press, anywhere on the screen (TOUCH_ENABLED in config.h)
-//   Turn            in menu → move the wheel (does nothing while idle)
+//   Turn            idle → open status menu (first click only, doesn't move
+//                   the highlight); in menu → move the wheel
 //   Hold 5 seconds  open the op-number picker (to move a Dial to another room)
 //                   — physical button only; tapping can't trigger the hold
 // ═════════════════════════════════════════════════════════════════════════════
@@ -52,6 +53,7 @@ static bool     sliding = false;
 static float    slideFrom = 0;
 static uint32_t slideStart = 0;
 static uint32_t menuLastInput = 0;
+static uint32_t menuClosedAt  = 0;      // last time the menu closed or a status saved
 
 static bool     transientOn = false;    // "✓ Dirty" / "No Provider" / "Error"
 static String   transientText;
@@ -163,6 +165,7 @@ static void openMenu() {
 static void closeMenu() {
   menuOpen = false;
   sliding = false;
+  menuClosedAt = millis();   // starts the turn-to-reopen debounce
   pollNow = true;            // polling was paused; refresh right away
   dirty = true;
 }
@@ -189,6 +192,7 @@ static void updateSlide() {
 static void selectStatus(const String& key) {
   menuOpen = false;
   sliding = false;
+  menuClosedAt = millis();   // starts the turn-to-reopen debounce
   OpData fresh;
   switch (apiSetStatus(opNum, key, fresh)) {
     case PostResult::Ok:
@@ -203,8 +207,23 @@ static void selectStatus(const String& key) {
 }
 
 // ── Input (turn / press in device.html) ─────────────────────────────────────
+// First turn on the idle screen opens the menu (centered on the current
+// status, same as a press) rather than being a no-op; the raw step count
+// that opened it is discarded, not applied as a highlight move.
+static const uint32_t TURN_OPEN_DEBOUNCE_MS = 300;
+
 static void onTurn(int steps) {
-  if (offline || unknownOp || !menuOpen) return;   // turning does nothing while idle
+  // Ignore turns during the 1.5 s flash — same reason onPress ignores presses.
+  if (transientOn) return;
+  if (offline || unknownOp || !hasData) return;
+  if (!menuOpen) {
+    if (!data.enabled || !data.hasProvider) return;  // no menu on overlay screens
+    // Debounce: ignore turns for a short window after the menu closes or a
+    // status saves, so the knob settling doesn't immediately reopen it.
+    if (millis() - menuClosedAt < TURN_OPEN_DEBOUNCE_MS) return;
+    openMenu();
+    return;
+  }
   menuLastInput = millis();
   menuAbsIndex += steps;
   slideTo(menuAbsIndex);

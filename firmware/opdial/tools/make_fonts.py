@@ -18,14 +18,20 @@ import sys
 import os
 import freetype
 
-# (name, pixel size, weight). Sizes mirror the canvas fonts in device.html:
+# (name, pixel size, weight, character set or None for CHARS). Sizes mirror the canvas fonts in device.html:
 #   12 regular = provider, 13 regular = appt types, 16 bold = status / menu
 #   center row, 20 bold = overlays + transient, 40 bold = "OP n".
 # The menu wheel scales rows from 16 px down to ~10 px while sliding, so every
 # size in between exists in regular and the near-center sizes in bold.
 FONTS = (
-    [(f"R{s}", s, 400) for s in range(10, 17)] +
-    [(f"B{s}", s, 700) for s in (14, 15, 16, 20, 40)]
+    [(f"R{s}", s, 400, None) for s in range(10, 17)] +
+    [(f"B{s}", s, 700, None) for s in (14, 15, 16, 20, 40)] +
+    # Idle screen at 2x with shrink-to-fit (ui.cpp drawFitted): each line is
+    # drawn at the largest of its sizes that fits the round screen.
+    [(f"R{s}", s, 400, None) for s in (18, 20, 22, 24, 26)] +   # provider, appt types
+    [(f"B{s}", s, 700, None) for s in (24, 28, 32)] +           # status
+    # "OP n" only needs these characters, which keeps the big sizes small.
+    [(f"OP{s}", s, 700, "OP 0123456789") for s in (48, 56, 64, 72, 80)]
 )
 
 # Printable ASCII plus the four non-ASCII characters the UI uses:
@@ -33,7 +39,7 @@ FONTS = (
 CHARS = [chr(c) for c in range(0x20, 0x7F)] + ["\u2026", "\u00b7", "\u2190", "\u2014"]
 
 
-def build_vlw(face, px, wght):
+def build_vlw(face, px, wght, chars=None):
     # Same as the browser: wght axis = weight, opsz axis follows the pixel
     # size (CSS font-optical-sizing: auto), clamped to the font's 9..40 range.
     axes = {a.tag: a for a in face.get_variation_info().axes}
@@ -50,7 +56,7 @@ def build_vlw(face, px, wght):
 
     flags = freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_LIGHT
     glyphs = []
-    for ch in sorted(CHARS, key=ord):
+    for ch in sorted(set(chars) if chars else CHARS, key=ord):
         if face.get_char_index(ord(ch)) == 0:
             continue
         face.load_char(ch, flags)
@@ -64,9 +70,12 @@ def build_vlw(face, px, wght):
         glyphs.append(dict(code=ord(ch), w=w, h=h, adv=adv,
                            top=g.bitmap_top, left=g.bitmap_left, data=data))
 
-    by = {chr(g["code"]): g for g in glyphs}
-    ascent = by["d"]["top"]                      # VLW convention: top of 'd'
-    descent = by["p"]["h"] - by["p"]["top"]      # bottom of 'p'
+    # VLW convention: ascent = top of 'd', descent = bottom of 'p' (measured
+    # even when the font's character set doesn't include them).
+    face.load_char("d", flags)
+    ascent = face.glyph.bitmap_top
+    face.load_char("p", flags)
+    descent = face.glyph.bitmap.rows - face.glyph.bitmap_top
 
     out = bytearray()
     out += struct.pack(">6i", len(glyphs), 11, px, 0, ascent, descent)
@@ -92,10 +101,10 @@ def main():
         "#pragma once\n#include <stdint.h>\n\n",
     ]
     total = 0
-    for name, px, wght in FONTS:
-        blob = build_vlw(face, px, wght)
+    for name, px, wght, chars in FONTS:
+        blob = build_vlw(face, px, wght, chars)
         total += len(blob)
-        parts.append(f"// {px}px, weight {wght}\n")
+        parts.append(f"// {px}px, weight {wght}" + (f", only: {chars}" if chars else "") + "\n")
         parts.append(f"static const uint8_t DMSANS_{name}[{len(blob)}] = {{\n")
         for i in range(0, len(blob), 24):
             parts.append("  " + ",".join(str(b) for b in blob[i:i + 24]) + ",\n")

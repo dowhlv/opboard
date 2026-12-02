@@ -86,6 +86,7 @@
     let menuScroll = 0;     // animated visual position; eases toward menuAbsIndex over ~150ms
     let menuAnimFrame = null;
     let menuTimer = null;   // 10s auto-close on inactivity
+    let menuClosedAt = 0;   // last time the menu closed or a status saved — turn-to-reopen debounce
     let transient = null;   // {text, color, until} e.g. "✓ Dirty" / "No Provider"
 
     function statusLabel(key){
@@ -307,6 +308,7 @@
     function closeMenu(){
       menuOpen = false;
       clearTimeout(menuTimer);
+      menuClosedAt = Date.now();   // starts the turn-to-reopen debounce
       if (menuAnimFrame){ cancelAnimationFrame(menuAnimFrame); menuAnimFrame = null; }
       render();
     }
@@ -336,6 +338,7 @@
     async function selectStatus(key){
       menuOpen = false;
       clearTimeout(menuTimer);
+      menuClosedAt = Date.now();   // starts the turn-to-reopen debounce
       try {
         const res = await fetch(`/api/op/${OP_NUM}/status`, {
           method: 'POST',
@@ -359,13 +362,28 @@
       }
     }
 
+    // First turn on the idle screen opens the menu (centered on the current
+    // status, same as press) rather than being a no-op; the dir that opened
+    // it is discarded, not applied as a highlight move.
+    const TURN_OPEN_DEBOUNCE_MS = 300;
     function turn(dir){
-      if (offline || unknownOp || !menuOpen) return;
+      if (transient) return;   // mirrors press()'s flash guard
+      if (offline || unknownOp || !data) return;
+      if (!menuOpen){
+        if (!data.enabled || data.provider == null) return; // no menu on overlay screens
+        // Debounce: ignore turns for a short window after the menu closes or
+        // a status saves, so the knob settling doesn't immediately reopen it.
+        if (Date.now() - menuClosedAt < TURN_OPEN_DEBOUNCE_MS) return;
+        openMenu();
+        return;
+      }
       resetMenuTimer();
       menuAbsIndex += dir;
       animateMenuTo(menuAbsIndex);
     }
     function press(){
+      if (transient) return;   // mirrors the firmware's onPress guard — without
+      // it, a press during the "✓ Saved" flash would open the menu underneath it.
       if (offline || unknownOp || !data) return;
       if (!menuOpen){
         if (!data.enabled || data.provider == null) return; // can't open menu in overlay states

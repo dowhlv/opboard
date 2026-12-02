@@ -55,6 +55,10 @@ struct SmoothFont {
 };
 static SmoothFont fRegular[7];   // 10..16 px
 static SmoothFont fB14, fB15, fB16, fB20, fB40;
+// Idle-screen sizes (2x of the simulator, shrunk to fit when needed).
+static SmoothFont fR18, fR20, fR22, fR24, fR26;
+static SmoothFont fB24, fB28, fB32;
+static SmoothFont fOP48, fOP56, fOP64, fOP72, fOP80;   // "OP 0-9" only
 
 static void initFont(SmoothFont& f, const uint8_t* arr, size_t len) {
   f.data.set(arr, len);
@@ -89,6 +93,19 @@ void uiBegin(uint8_t brightness) {
   initFont(fB16, DMSANS_B16, sizeof(DMSANS_B16));
   initFont(fB20, DMSANS_B20, sizeof(DMSANS_B20));
   initFont(fB40, DMSANS_B40, sizeof(DMSANS_B40));
+  initFont(fR18, DMSANS_R18, sizeof(DMSANS_R18));
+  initFont(fR20, DMSANS_R20, sizeof(DMSANS_R20));
+  initFont(fR22, DMSANS_R22, sizeof(DMSANS_R22));
+  initFont(fR24, DMSANS_R24, sizeof(DMSANS_R24));
+  initFont(fR26, DMSANS_R26, sizeof(DMSANS_R26));
+  initFont(fB24, DMSANS_B24, sizeof(DMSANS_B24));
+  initFont(fB28, DMSANS_B28, sizeof(DMSANS_B28));
+  initFont(fB32, DMSANS_B32, sizeof(DMSANS_B32));
+  initFont(fOP48, DMSANS_OP48, sizeof(DMSANS_OP48));
+  initFont(fOP56, DMSANS_OP56, sizeof(DMSANS_OP56));
+  initFont(fOP64, DMSANS_OP64, sizeof(DMSANS_OP64));
+  initFont(fOP72, DMSANS_OP72, sizeof(DMSANS_OP72));
+  initFont(fOP80, DMSANS_OP80, sizeof(DMSANS_OP80));
 
   M5Dial.Display.setBrightness(brightness);
   M5Dial.Display.fillScreen(COLOR_SCREEN);
@@ -138,12 +155,6 @@ static String u8prefix(const String& s, int n) {
   }
   return s.substring(0, i);
 }
-// truncate() in device.html: cut to n-1 characters plus "…".
-static String truncate(const String& s, int n) {
-  if (u8len(s) <= n) return s;
-  return u8prefix(s, n - 1) + "…";
-}
-
 // wrapText() in device.html: greedy word wrap to maxWidth px.
 // `firstIndent` reserves room at the start of line 1 (used for the ✓ icon).
 static std::vector<String> wrapLines(const String& s, int maxWidth, int firstIndent = 0) {
@@ -179,21 +190,75 @@ static void drawCheck(int x, int baseline, uint32_t color) {
 
 // ── Screens ─────────────────────────────────────────────────────────────────
 
-// drawIdle(): provider, "OP n", status, appointment types.
+// ── Shrink-to-fit (idle screen) ─────────────────────────────────────────────
+// The idle lines are drawn at 2x the simulator's sizes. The screen is round,
+// so a line only has the width of the circle at its height. Each line tries
+// its sizes from largest to smallest and uses the first that fits; if even
+// the smallest (= the simulator's size) doesn't fit, it's cut with "…".
+struct SizedFont { int px; SmoothFont* f; };
+
+static const int FACE_R = 111;           // inside edge of the ring
+static const int SIDE_MARGIN = 12;       // keep text this far from the ring
+
+static int chordWidth(float y) {         // width of the face at height y
+  float d = fabsf(y - CY);
+  if (d >= FACE_R) return 0;
+  return (int)(2 * sqrtf(FACE_R * FACE_R - d * d));
+}
+// Room for text of size px sitting on `baseline`: limited by the narrower
+// of the circle at the top of the capitals and just below the baseline.
+static int roomAt(int baseline, int px) {
+  int top = chordWidth(baseline - px * 0.72f);
+  int bot = chordWidth(baseline + px * 0.12f);
+  return (top < bot ? top : bot) - SIDE_MARGIN;
+}
+
+static void drawFitted(const String& s, const SizedFont* sizes, int count,
+                       int baseline, uint32_t color) {
+  for (int i = 0; i < count; i++) {
+    canvas.setFont(&sizes[i].f->font);
+    if (canvas.textWidth(s) <= roomAt(baseline, sizes[i].px)) {
+      text(s, CX, baseline, &sizes[i].f->font, color);
+      return;
+    }
+  }
+  // Smallest size still too wide: drop characters until "text…" fits.
+  const SizedFont& last = sizes[count - 1];
+  canvas.setFont(&last.f->font);
+  int room = roomAt(baseline, last.px);
+  String t = s;
+  int n = u8len(t);
+  while (n > 1 && canvas.textWidth(t + "\u2026") > room) t = u8prefix(s, --n);
+  t.trim();
+  text(t + "\u2026", CX, baseline, &last.f->font, color);
+}
+
+static const SizedFont PROVIDER_SIZES[] = {
+  {24, &fR24}, {22, &fR22}, {20, &fR20}, {18, &fR18}, {16, &fRegular[6]}, {14, &fRegular[4]}, {12, &fRegular[2]} };
+static const SizedFont OP_SIZES[] = {
+  {80, &fOP80}, {72, &fOP72}, {64, &fOP64}, {56, &fOP56}, {48, &fOP48}, {40, &fB40} };
+static const SizedFont STATUS_SIZES[] = {
+  {32, &fB32}, {28, &fB28}, {24, &fB24}, {20, &fB20}, {16, &fB16} };
+static const SizedFont APPT_SIZES[] = {
+  {26, &fR26}, {24, &fR24}, {22, &fR22}, {20, &fR20}, {18, &fR18}, {16, &fRegular[6]}, {14, &fRegular[4]}, {13, &fRegular[3]} };
+#define COUNT(a) (int)(sizeof(a) / sizeof((a)[0]))
+
+// drawIdle(): provider, "OP n", status, appointment types — 2x the
+// simulator's sizes, each line shrinking only if its text doesn't fit.
 void uiDrawIdle(const OpData& d) {
   uint32_t c = statusColor(d.status);
   beginFrame(c);
-  text(truncate(d.provider, 22), CX, 55, font(12, false), 0x9ca3af);
-  text("OP " + String(d.op), CX, 110, font(40, true), COLOR_WHITE);
-  text(statusLabelFor(d, d.status), CX, 140, font(16, true), c);
+  drawFitted(d.provider,                  PROVIDER_SIZES, COUNT(PROVIDER_SIZES), 60,  0x9ca3af);
+  drawFitted("OP " + String(d.op),        OP_SIZES,       COUNT(OP_SIZES),       140, COLOR_WHITE);
+  drawFitted(statusLabelFor(d, d.status), STATUS_SIZES,   COUNT(STATUS_SIZES),   176, c);
 
   String appts;
   for (size_t i = 0; i < d.apptTypes.size(); i++) {
-    if (i) appts += " · ";
+    if (i) appts += " \u00b7 ";
     appts += d.apptTypes[i];
   }
-  if (!appts.length()) appts = "—";
-  text(truncate(appts, 26), CX, 165, font(13, false), 0xcccccc);
+  if (!appts.length()) appts = "\u2014";
+  drawFitted(appts,                       APPT_SIZES,     COUNT(APPT_SIZES),     206, 0xcccccc);
 }
 
 // drawOverlay(): one centered message, white bold 20 px, wrapped at 170 px.

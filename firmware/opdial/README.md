@@ -87,8 +87,10 @@ Sketch uses ~1436000 bytes (42%) of program storage space. Maximum is 3342336 by
 Open the simulator for the same op side by side: `http://10.55.38.220:3000/device/N`.
 
 - [ ] Idle matches the simulator: provider at top, **OP N**, status in color, appt types, ring = status color
-- [ ] Turning while idle does nothing
+- [ ] Turning while idle opens the wheel (centered on the current status, highlight not pre-moved by that same turn)
 - [ ] Press opens the wheel with the current status centered; ring stays the current status color
+- [ ] Right after the wheel closes (timeout, ← Back, or a save), nudging the encoder within ~300 ms does not reopen it
+- [ ] Turning does nothing during the 1.5 s "✓ Status" flash, or on Offline/Unknown Op/Loading/Inactive/Awaiting Assignment
 - [ ] Each click moves exactly one row (else adjust `ENCODER_COUNTS_PER_DETENT`); clockwise moves down (else `ENCODER_REVERSE 1`)
 - [ ] Wheel loops past the end; slide is smooth (~150 ms)
 - [ ] Select a status → "✓ Status" flash 1.5 s in that color → idle; master tablet/TV update within ~1 s
