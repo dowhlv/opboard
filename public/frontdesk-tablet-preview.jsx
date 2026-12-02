@@ -102,7 +102,7 @@ function abbreviateNote(note,customAbbrevs=[]){
 
 
 
-function playChimeFD(color="#ff69b4"){try{const ctx=new(window.AudioContext||window.webkitAudioContext)();const freqs=color==="#ff69b4"?[880,1100,1320]:[660,880,1100];freqs.forEach((freq,i)=>{const osc=ctx.createOscillator();const gain=ctx.createGain();osc.connect(gain);gain.connect(ctx.destination);osc.type="sine";osc.frequency.value=freq;const t=ctx.currentTime+i*0.18;gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(0.3,t+0.04);gain.gain.exponentialRampToValueAtTime(0.001,t+0.6);osc.start(t);osc.stop(t+0.65);});}catch(e){}}
+function playChimeFD(color="#ff8fd8"){try{const ctx=new(window.AudioContext||window.webkitAudioContext)();const freqs=color==="#ff8fd8"?[880,1100,1320]:[660,880,1100];freqs.forEach((freq,i)=>{const osc=ctx.createOscillator();const gain=ctx.createGain();osc.connect(gain);gain.connect(ctx.destination);osc.type="sine";osc.frequency.value=freq;const t=ctx.currentTime+i*0.18;gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(0.3,t+0.04);gain.gain.exponentialRampToValueAtTime(0.001,t+0.6);osc.start(t);osc.stop(t+0.65);});}catch(e){}}
 
 function ScaledWrapper({children,designW=1340,designH=800}){
   const [box,setBox]=useState(()=>({
@@ -161,8 +161,23 @@ function ScaledWrapper({children,designW=1340,designH=800}){
 }
 
 
-const STATUSES=[{key:"ready",abbr:"Ready",numColor:"#4ade80",bg:"rgba(34,197,94,0.12)",border:"rgba(34,197,94,0.45)",glow:"0 0 20px rgba(74,222,128,0.4)"},{key:"treatment",abbr:"Reserved",numColor:"#60a5fa",bg:"rgba(59,130,246,0.12)",border:"rgba(59,130,246,0.45)",glow:"0 0 20px rgba(96,165,250,0.4)"},{key:"pending",abbr:"Awaiting FA",numColor:"#ff69b4",bg:"rgba(255,105,180,0.12)",border:"rgba(255,105,180,0.45)",glow:"0 0 20px rgba(255,105,180,0.5)"},{key:"fa",abbr:"Reviewing FA",numColor:"#facc15",bg:"rgba(234,179,8,0.10)",border:"rgba(234,179,8,0.45)",glow:"0 0 20px rgba(250,204,21,0.4)"},{key:"dirty",abbr:"Dirty",numColor:"#ff2020",bg:"rgba(255,0,0,0.15)",border:"rgba(255,0,0,0.55)",glow:"0 0 20px rgba(255,0,0,0.5)"},{key:"awaiting",abbr:"Clean",numColor:"#111114",bg:"rgba(255,255,255,0.95)",border:"rgba(255,255,255,0.95)",glow:"0 0 20px rgba(255,255,255,0.4)"},{key:"inactive",abbr:"Not In Use",numColor:"#ffffff",bg:"rgba(80,80,90,0.40)",border:"rgba(130,130,145,0.50)",glow:"none"}];
+const STATUSES=[{key:"ready",abbr:"Ready",numColor:"#4ade80",bg:"rgba(34,197,94,0.12)",border:"rgba(34,197,94,0.45)",glow:"0 0 20px rgba(74,222,128,0.4)"},{key:"treatment",abbr:"Reserved",numColor:"#60a5fa",bg:"rgba(59,130,246,0.12)",border:"rgba(59,130,246,0.45)",glow:"0 0 20px rgba(96,165,250,0.4)"},{key:"tpc",abbr:"TPC",numColor:"#9461f0",bg:"rgba(124,58,237,0.20)",border:"rgba(124,58,237,0.70)",glow:"0 0 20px rgba(148,97,240,0.4)"},{key:"pending",abbr:"Awaiting FA",numColor:"#ffa3e0",bg:"rgba(255,120,205,0.22)",border:"#ff8fd8",glow:"0 0 20px rgba(255,163,224,0.5)"},{key:"fa",abbr:"Reviewing FA",numColor:"#facc15",bg:"rgba(234,179,8,0.10)",border:"rgba(234,179,8,0.45)",glow:"0 0 20px rgba(250,204,21,0.4)"},{key:"dirty",abbr:"Dirty",numColor:"#ff2020",bg:"rgba(255,0,0,0.15)",border:"rgba(255,0,0,0.55)",glow:"0 0 20px rgba(255,0,0,0.5)"},{key:"awaiting",abbr:"Clean",numColor:"#111114",bg:"rgba(255,255,255,0.95)",border:"rgba(255,255,255,0.95)",glow:"0 0 20px rgba(255,255,255,0.4)"},{key:"inactive",abbr:"Not In Use",numColor:"#ffffff",bg:"rgba(80,80,90,0.40)",border:"rgba(130,130,145,0.50)",glow:"none"}];
 const SM=Object.fromEntries(STATUSES.map(s=>[s.key,s]));
+// Needs-checkout corner-trigger icon. currentColor so the same markup works
+// for both the dim "off" and solid "on" states.
+function CheckoutIcon({color}){
+  return(
+    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true" style={{color}}>
+      <circle cx="9.5" cy="4.6" r="2.6"/>
+      <path d="M4.8 11.2a4.7 4.3 0 0 1 9.4 0Z"/>
+      <rect x="15.4" y="5.6" width="5" height="3.4" rx=".6"/>
+      <rect x="17.4" y="8.8" width="1" height="2.4"/>
+      <rect x="2" y="11" width="20" height="2.2" rx=".6"/>
+      <path fillRule="evenodd" d="M3.4 13.6H20.6V21.2H3.4Z M10 14.6C9.1 14.6 8.6 15.3 8.7 16.2C8.8 17 9.3 17.6 9.5 18.6C9.7 19.5 9.9 20 10.3 20C10.8 20 10.9 19.2 11.2 18.6C11.4 18.2 11.6 18.1 12 18.1C12.4 18.1 12.6 18.2 12.8 18.6C13.1 19.2 13.2 20 13.7 20C14.1 20 14.3 19.5 14.5 18.6C14.7 17.6 15.2 17 15.3 16.2C15.4 15.3 14.9 14.6 14 14.6C13.2 14.6 12.8 15 12 15C11.2 15 10.8 14.6 10 14.6Z"/>
+      <rect x="3" y="21.8" width="18" height=".8" rx=".4"/>
+    </svg>
+  );
+}
 const elapsed=d=>{if(!d)return"";const ms=typeof d==='number'?d:d instanceof Date?d.getTime():new Date(d).getTime();const s=Math.floor((Date.now()-ms)/1000);if(s<60)return"<1m";if(s<3600)return`${Math.floor(s/60)}m`;return`${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m`;};
 
 const DEMO={1:{status:"ready",note:"New patient",ts:new Date(Date.now()-120000),apptTypes:["NP"],provider:"Dr. Tang"},2:{status:"treatment",note:"Crown prep",ts:new Date(Date.now()-840000),apptTypes:["Tx"],provider:"Dr. Tang"},3:{status:"dirty",note:"",ts:new Date(Date.now()-300000),apptTypes:[],provider:"Dr. Tang"},4:{status:"ready",note:"X-rays done",ts:new Date(Date.now()-60000),apptTypes:["OV"],provider:"Dr. Tang"},
@@ -671,6 +686,7 @@ function FrontDeskTablet(){
   const[reminder,setReminder]=useState(null);
   const[dismissedReminders,setDismissedReminders]=useState(new Set()); // {op-status-ts} keys
   const[awfaPopupDismissed,setAwfaPopupDismissed]=useState({}); // hydrated from server broadcast; mirrors readyPopupDismissed semantics
+  const[tpcPopupDismissed,setTpcPopupDismissed]=useState({}); // front desk's own copy — independent of master's
   const[popupTick,setPopupTick]=useState(0);
   const soundTimer=useRef(null);
   // Suppress the AWFA chime on the first state broadcast — refreshing the FD
@@ -698,6 +714,7 @@ function FrontDeskTablet(){
       if(Array.isArray(state.queueOrder)) setQueueOrder(state.queueOrder);
       if(state.providerOpOrder) setProviderOpOrder(state.providerOpOrder);
       if(state.awfaPopupDismissed) setAwfaPopupDismissed(state.awfaPopupDismissed);
+      if(state.tpcPopupDismissedFrontdesk) setTpcPopupDismissed(state.tpcPopupDismissedFrontdesk);
       if(state.ops) setOps(prev=>{        const merged={...prev};
         Object.keys(state.ops).forEach(k=>{
           merged[k]={...state.ops[k],ts:state.ops[k].ts?new Date(state.ops[k].ts):null,noteUpdatedAt:state.ops[k].noteUpdatedAt||null};
@@ -866,14 +883,17 @@ function sortProcedures(procs){
   const activePopup=popups[0]||null;
   // Tick every 30s to re-evaluate popup queue (5min reappear logic)
   useEffect(()=>{const id=setInterval(()=>setPopupTick(t=>t+1),30000);return()=>clearInterval(id);},[]);
-  // AWFA popup modal queue: popups not dismissed within last 5 min
-  const awfaPopupQueue=popups.filter(p=>{
-    const d=awfaPopupDismissed[p.op];
-    return !d||(Date.now()-d>=5*60*1000);
-  });
   // eslint-disable-next-line no-unused-vars
   const _popupTickDep=popupTick;
-  const currentAwfaPopup=awfaPopupQueue[0]||null;
+  // Shared by every popup-status pair on this tablet (awfa here, tpc below,
+  // and whatever a future doctor tablet needs): first candidate not
+  // dismissed within the last 5 min. AWFA's behavior is unchanged — just
+  // deduplicated into one function instead of two copies.
+  const dueForPopup=(candidates,dismissedState)=>candidates.filter(p=>{
+    const d=dismissedState[p.op];
+    return !d||(Date.now()-d>=5*60*1000);
+  })[0]||null;
+  const currentAwfaPopup=dueForPopup(popups,awfaPopupDismissed);
   const dismissAwfaPopup=()=>{
     if(!currentAwfaPopup)return;
     emitSocket('dismissAwfaPopup',{op:currentAwfaPopup.op});
@@ -889,13 +909,33 @@ function sortProcedures(procs){
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[awfaOpsKey]);
+  // TPC popup derivation — same shape as awfaOps/popups, not part of the
+  // drag-reorderable queue (queueOrder), so a plain ts sort is enough.
+  const tpcOps=ALL_OPS.filter(op=>ops[op]?.provider&&ops[op]?.status==='tpc');
+  const tpcCandidates=[...tpcOps]
+    .sort((a,b)=>(ops[a].ts?new Date(ops[a].ts):0)-(ops[b].ts?new Date(ops[b].ts):0))
+    .map(op=>({id:op,op,type:'tpc',ts:ops[op].ts}));
+  const currentTpcPopup=dueForPopup(tpcCandidates,tpcPopupDismissed);
+  const dismissTpcPopup=()=>{
+    if(!currentTpcPopup)return;
+    emitSocket('dismissTpcPopupFrontdesk',{op:currentTpcPopup.op});
+  };
+  const tpcOpsKey=tpcOps.join('-');
+  useEffect(()=>{
+    Object.keys(tpcPopupDismissed).forEach(op=>{
+      if(ops[op]?.status!=='tpc'){
+        emitSocket('clearTpcPopupDismissedFrontdesk',{op:Number(op)});
+      }
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[tpcOpsKey]);
 
   // Sound when new ops enter queue
   useEffect(()=>{
     if(popups.length===0){clearInterval(soundTimer.current);prevLen.current=0;return;}
     if(popups.length>prevLen.current){
-      playChimeFD("#ff69b4");clearInterval(soundTimer.current);
-      soundTimer.current=setInterval(()=>playChimeFD("#ff69b4"),60000);
+      playChimeFD("#ff8fd8");clearInterval(soundTimer.current);
+      soundTimer.current=setInterval(()=>playChimeFD("#ff8fd8"),60000);
     }
     prevLen.current=popups.length;
     return()=>{};
@@ -1171,7 +1211,7 @@ function sortProcedures(procs){
         const first = stuckOps[0];
         const d = ops[first];
         setReminder({op:first, status:d.status, ts:d.ts, count:stuckOps.length});
-        if(grew) playChimeFD("#ff69b4");
+        if(grew) playChimeFD("#ff8fd8");
       } else {
         setReminder(null);
       }
@@ -1250,14 +1290,14 @@ function sortProcedures(procs){
         {activePopup && !showQueue && (
           <div style={{
             flexShrink:0,
-            background: activePopup.type==='awfa' ? 'rgba(255,105,180,0.18)' : 'rgba(74,222,128,0.18)',
-            borderTop: `2px solid ${activePopup.type==='awfa' ? '#ff69b4' : '#4ade80'}`,
+            background: activePopup.type==='awfa' ? 'rgba(255,120,205,0.18)' : 'rgba(74,222,128,0.18)',
+            borderTop: `2px solid ${activePopup.type==='awfa' ? '#ff8fd8' : '#4ade80'}`,
             padding:'8px 20px',
             display:'flex',alignItems:'center',gap:'16px',
             animation:`${activePopup.type==='awfa' ? 'awfaBannerPulse' : 'rdyBannerPulse'} 2.5s ease-in-out infinite`
           }}>
             <div style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:'22px',letterSpacing:'0.15em',
-              color: activePopup.type==='awfa' ? '#ff69b4' : '#4ade80',flexShrink:0}}>
+              color: activePopup.type==='awfa' ? '#ffa3e0' : '#4ade80',flexShrink:0}}>
               {activePopup.type==='awfa' ? '⚠ AWAITING FA' : '✓ READY'}
             </div>
             <div style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:'28px',letterSpacing:'0.1em',
@@ -1278,8 +1318,8 @@ function sortProcedures(procs){
             )}
             <button onMouseDown={e=>{e.stopPropagation();setShowQueue(true);}}
               style={{flexShrink:0,padding:'6px 16px',borderRadius:'7px',cursor:'pointer',
-                background: activePopup.type==='awfa' ? 'rgba(255,105,180,0.3)' : 'rgba(74,222,128,0.3)',
-                border:`1px solid ${activePopup.type==='awfa' ? '#ff69b4' : '#4ade80'}`,
+                background: activePopup.type==='awfa' ? 'rgba(255,120,205,0.3)' : 'rgba(74,222,128,0.3)',
+                border:`1px solid ${activePopup.type==='awfa' ? '#ff8fd8' : '#4ade80'}`,
                 fontFamily:"'Bebas Neue',sans-serif",fontSize:'14px',letterSpacing:'0.1em',
                 color:'#fff'}}>
               VIEW QUEUE
@@ -1316,7 +1356,7 @@ function sortProcedures(procs){
                     const{status,note,ts,apptTypes=[],procedures=[],needsCheckout}=ops[op]||{};
                     const cfg=SM[status]||SM.awaiting;
                     const isInactive=status==="inactive";
-                    const cardAnim=(status==="ready"||status==="pending")&&!isInactive?"slowPulse 2.5s ease-in-out infinite":"none";
+                    const cardAnim=(status==="ready"||status==="pending"||status==="tpc")&&!isInactive?"slowPulse 2.5s ease-in-out infinite":"none";
                     const isOpen=menu?.op===op&&menu?.type==="status";
                     const apptOpen=menu?.op===op&&menu?.type==="appt";
                     const isReorderDragged = drag?.kind==='reorder' && drag.op===op;
@@ -1478,27 +1518,36 @@ function sortProcedures(procs){
                         )}
                         {isInactive&&<div style={{flex:1}}/>}
 
-                        {/* Needs-checkout strip — pinned to the card bottom as a
+                        {/* Needs-checkout banner — pinned to the card bottom as a
                             full-width overlay (the card is a relative, overflow-
                             hidden row, so this matches the grip-handle overlay
-                            pattern). Only on active (provider-assigned) ops. */}
+                            pattern). Display-only; the corner box below toggles
+                            it. Only on active (provider-assigned) ops. */}
+                        {!isInactive&&status!=="awaiting"&&needsCheckout&&(
+                          <div style={{position:"absolute",left:0,right:0,bottom:0,zIndex:4,
+                            background:"#f97316",color:"#fff",padding:"4px 10px",paddingRight:"26px",
+                            display:"flex",alignItems:"center",justifyContent:"center",
+                            fontSize:"10px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",
+                            borderTop:"none"}}>NEEDS CHECKOUT</div>
+                        )}
+                        {/* Needs-checkout corner trigger — the only tap target for
+                            setNeedsCheckout now. Visible box is 20x20 in the
+                            bottom-right corner; the hit area is widened to ~44x44
+                            via padding on an invisible wrapper so it's easy to tap
+                            without reaching into the note/op-number area above it. */}
                         {!isInactive&&status!=="awaiting"&&(
-                          needsCheckout ? (
-                            <div
-                              onMouseDown={e=>{e.stopPropagation();emitSocket('setNeedsCheckout',{op,value:!needsCheckout});}}
-                              style={{position:"absolute",left:0,right:0,bottom:0,zIndex:4,
-                                background:"#f97316",color:"#fff",padding:"4px 10px",
-                                display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",
-                                fontSize:"10px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",
-                                borderTop:"none"}}>NEEDS CHECKOUT</div>
-                          ) : (
-                            <div
-                              onMouseDown={e=>{e.stopPropagation();emitSocket('setNeedsCheckout',{op,value:!needsCheckout});}}
-                              style={{position:"absolute",left:0,right:0,bottom:0,zIndex:4,
-                                borderTop:"0.5px solid rgba(255,255,255,0.06)",padding:"4px 10px",
-                                display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",
-                                color:"rgba(255,255,255,0.15)",fontSize:"9px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase"}}>NEEDS CHECKOUT</div>
-                          )
+                          <div
+                            onMouseDown={e=>{e.stopPropagation();emitSocket('setNeedsCheckout',{op,value:!needsCheckout});}}
+                            style={{position:"absolute",right:0,bottom:0,zIndex:5,width:"44px",height:"44px",
+                              display:"flex",alignItems:"flex-end",justifyContent:"flex-end",padding:"6px",
+                              boxSizing:"border-box",cursor:"pointer"}}>
+                            <div style={{width:"20px",height:"20px",boxSizing:"border-box",borderRadius:"6px 0 6px 0",
+                              display:"flex",alignItems:"center",justifyContent:"center",
+                              background:needsCheckout?"#ea580c":"transparent",
+                              border:needsCheckout?"1px solid #fdba74":"1px dashed rgba(255,255,255,0.30)"}}>
+                              <CheckoutIcon color={needsCheckout?"#fff":"rgba(255,255,255,0.32)"}/>
+                            </div>
+                          </div>
                         )}
                       </div>
                     );
@@ -1704,7 +1753,7 @@ function sortProcedures(procs){
         {showQueue&&(
           <div style={{position:"absolute",inset:0,background:"rgba(8,10,12,0.97)",zIndex:350,display:"flex",flexDirection:"column",padding:"24px 32px",gap:"12px"}}>
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:"6px"}}>
-              <div style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"32px",letterSpacing:"0.15em",color:popups[0]?.type==="awfa"?"#ff69b4":"#4ade80"}}>
+              <div style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"32px",letterSpacing:"0.15em",color:popups[0]?.type==="awfa"?"#ffa3e0":"#4ade80"}}>
               {popups[0]?.type==="awfa"?"AWAITING FA":"READY"} QUEUE
             </div>
               <button onClick={()=>setShowQueue(false)} style={{fontFamily:"'Bebas Neue',sans-serif",fontSize:"16px",letterSpacing:"0.12em",padding:"8px 20px",borderRadius:"7px",background:"rgba(255,255,255,0.07)",border:"1px solid rgba(255,255,255,0.2)",color:"rgba(255,255,255,0.7)",cursor:"pointer"}}>← BACK</button>
@@ -1740,9 +1789,19 @@ function sortProcedures(procs){
         {currentAwfaPopup && (
           <div onMouseDown={dismissAwfaPopup}
             style={{position:"absolute",inset:0,background:"rgba(10,10,12,0.55)",backdropFilter:"blur(4px)",zIndex:900,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}>
-            <div style={{padding:"60px 80px",borderRadius:"24px",background:"rgba(255,105,180,0.18)",border:"3px solid #ff69b4",boxShadow:"0 0 80px rgba(255,105,180,0.6)",textAlign:"center",fontFamily:"'Bebas Neue',sans-serif"}}>
-              <div style={{fontSize:"72px",letterSpacing:"0.15em",color:"#ff69b4",lineHeight:1,marginBottom:"24px"}}>AWAITING FA</div>
+            <div style={{padding:"60px 80px",borderRadius:"24px",background:"rgba(255,120,205,0.18)",border:"3px solid #ff8fd8",boxShadow:"0 0 80px rgba(255,163,224,0.6)",textAlign:"center",fontFamily:"'Bebas Neue',sans-serif"}}>
+              <div style={{fontSize:"72px",letterSpacing:"0.15em",color:"#ffa3e0",lineHeight:1,marginBottom:"24px"}}>AWAITING FA</div>
               <div style={{fontSize:"96px",letterSpacing:"0.1em",color:"#fff",lineHeight:1,marginBottom:"32px"}}>OP {currentAwfaPopup.op}</div>
+              <div style={{fontSize:"22px",letterSpacing:"0.2em",color:"rgba(255,255,255,0.55)",fontFamily:"'DM Sans',sans-serif",fontWeight:600}}>TAP TO DISMISS</div>
+            </div>
+          </div>
+        )}
+        {currentTpcPopup && (
+          <div onMouseDown={dismissTpcPopup}
+            style={{position:"absolute",inset:0,background:"rgba(10,10,12,0.55)",backdropFilter:"blur(4px)",zIndex:900,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}>
+            <div style={{padding:"60px 80px",borderRadius:"24px",background:"#160d2a",border:"2px solid #9461f0",boxShadow:"0 0 80px rgba(148,97,240,0.6)",textAlign:"center",fontFamily:"'Bebas Neue',sans-serif"}}>
+              <div style={{fontSize:"72px",letterSpacing:"0.15em",color:"#b38af8",lineHeight:1,marginBottom:"24px"}}>TX PLAN COMPLETE</div>
+              <div style={{fontSize:"96px",letterSpacing:"0.1em",color:"#fff",lineHeight:1,marginBottom:"32px"}}>OP {currentTpcPopup.op}</div>
               <div style={{fontSize:"22px",letterSpacing:"0.2em",color:"rgba(255,255,255,0.55)",fontFamily:"'DM Sans',sans-serif",fontWeight:600}}>TAP TO DISMISS</div>
             </div>
           </div>

@@ -158,7 +158,7 @@ function playChimeTV(color="#4ade80"){
   try{
     const ctx=new(window.AudioContext||window.webkitAudioContext)();
     // TV chime: deeper, more prominent tones for a large room
-    const freqs=color==="#ff69b4"?[440,550,660]:[330,440,550];
+    const freqs=color==="#ff8fd8"?[440,550,660]:[330,440,550];
     freqs.forEach((freq,i)=>{
       const osc=ctx.createOscillator();const gain=ctx.createGain();
       osc.connect(gain);gain.connect(ctx.destination);
@@ -174,7 +174,7 @@ function playChimeTV(color="#4ade80"){
 function playChime(color="#4ade80"){
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const freqs = color === "#ff69b4" ? [880, 1100, 1320] : [660, 880, 1100];
+    const freqs = color === "#ff8fd8" ? [880, 1100, 1320] : [660, 880, 1100];
     freqs.forEach((freq, i) => {
       const osc  = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -250,7 +250,8 @@ function ScaledWrapper({children,designW=1920,designH=1080}){
 const STATUSES = [
   { key:"ready",    label:"Ready",        abbr:"Ready",  numColor:"#4ade80", bg:"rgba(34,197,94,0.15)",   border:"rgba(34,197,94,0.5)",    glow:"0 0 30px rgba(74,222,128,0.4)"  },
   { key:"treatment",label:"Reserved",  abbr:"Reserved",   numColor:"#60a5fa", bg:"rgba(59,130,246,0.15)",  border:"rgba(59,130,246,0.5)",   glow:"0 0 30px rgba(96,165,250,0.4)"  },
-  { key:"pending",  label:"Awaiting FA",  abbr:"Awaiting FA", numColor:"#ff69b4", bg:"rgba(255,105,180,0.15)", border:"rgba(255,105,180,0.5)",  glow:"0 0 30px rgba(255,105,180,0.5)" },
+  { key:"tpc",      label:"Tx Plan Complete", abbr:"TPC", numColor:"#9461f0", bg:"rgba(124,58,237,0.20)", border:"rgba(124,58,237,0.70)",  glow:"0 0 30px rgba(148,97,240,0.4)" },
+  { key:"pending",  label:"Awaiting FA",  abbr:"Awaiting FA", numColor:"#ffa3e0", bg:"rgba(255,120,205,0.22)", border:"#ff8fd8",            glow:"0 0 30px rgba(255,163,224,0.5)" },
   { key:"fa",       label:"Reviewing FA", abbr:"Reviewing FA",   numColor:"#facc15", bg:"rgba(234,179,8,0.12)",   border:"rgba(234,179,8,0.5)",    glow:"0 0 30px rgba(250,204,21,0.4)"  },
   { key:"dirty",    label:"Vacant Dirty", abbr:"Dirty",   numColor:"#ff2020", bg:"rgba(255,0,0,0.18)",     border:"rgba(255,0,0,0.6)",      glow:"0 0 30px rgba(255,0,0,0.5)"    },
   { key:"awaiting", label:"Vacant Clean", abbr:"Clean",   numColor:"#111114", bg:"rgba(255,255,255,0.95)", border:"rgba(255,255,255,0.95)", glow:"0 0 30px rgba(255,255,255,0.4)" },
@@ -788,7 +789,7 @@ const css = `
   .popup-awfa { animation: popupFlashAwfa 2.5s ease-in-out infinite, slideIn .4s ease; }
   .popup-rdy  { animation: popupFlashRdy  2.5s ease-in-out infinite, slideIn .4s ease; }
   @keyframes popupFlashAwfa {
-    0%,100% { background:#ff69b4; }
+    0%,100% { background:#ff8fd8; }
     50%     { background:#3d0a20; }
   }
   @keyframes popupFlashRdy {

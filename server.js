@@ -86,6 +86,47 @@ function loadState() {
           console.log(`Migrated ${migratedTx} "Treatment" → "Tx" appt-type entries.`);
           saveState();
         }
+        // One-shot migration: insert the "tpc" (Tx Plan Complete) status if a
+        // persisted statuses array predates it. Statuses are persisted as a
+        // whole array (see setStatuses), so the new default entry above never
+        // reaches an already-booted install on its own — this appends it
+        // in place, between "treatment" and "pending", without touching any
+        // other status (preserves admin color/label edits on the rest).
+        if (Array.isArray(state.statuses) && !state.statuses.some(s => s && s.key === 'tpc')) {
+          const tpcEntry = {key:'tpc', label:'Tx Plan Complete', abbr:'TPC', numColor:'#9461f0',
+            bg:'rgba(124,58,237,0.20)', border:'rgba(124,58,237,0.70)', glow:'0 0 28px rgba(148,97,240,0.4)',
+            menuBg:'rgba(124,58,237,0.18)', menuBorder:'rgba(124,58,237,0.6)', menuHover:'rgba(124,58,237,0.28)'};
+          const treatmentIdx = state.statuses.findIndex(s => s && s.key === 'treatment');
+          const insertAt = treatmentIdx >= 0 ? treatmentIdx + 1 : state.statuses.length;
+          state.statuses = [...state.statuses.slice(0, insertAt), tpcEntry, ...state.statuses.slice(insertAt)];
+          console.log('Migrated statuses: inserted "tpc" (Tx Plan Complete).');
+          saveState();
+        }
+        // One-shot migration: recolor "pending" (AWFA) from the old pink
+        // (#ff69b4 family) to the new bubblegum palette — but ONLY if every
+        // color field still exactly matches the old default. If any differs,
+        // an admin customized it via "Edit Colors"/"Edit Status" and it's
+        // left alone (logged instead of silently overwritten).
+        {
+          const OLD_PENDING = {numColor:'#ff69b4', bg:'rgba(255,105,180,0.12)', border:'rgba(255,105,180,0.45)',
+            glow:'0 0 28px rgba(255,105,180,0.5)', menuBg:'rgba(255,105,180,0.18)', menuBorder:'rgba(255,105,180,0.6)',
+            menuHover:'rgba(255,105,180,0.28)'};
+          const NEW_PENDING = {numColor:'#ffa3e0', bg:'rgba(255,120,205,0.22)', border:'#ff8fd8',
+            glow:'0 0 28px rgba(255,163,224,0.5)', menuBg:'rgba(255,143,216,0.18)', menuBorder:'rgba(255,143,216,0.6)',
+            menuHover:'rgba(255,143,216,0.28)'};
+          const pendingIdx = Array.isArray(state.statuses) ? state.statuses.findIndex(s => s && s.key === 'pending') : -1;
+          if (pendingIdx >= 0) {
+            const p = state.statuses[pendingIdx];
+            const stillDefault = Object.keys(OLD_PENDING).every(k => p[k] === OLD_PENDING[k]);
+            if (stillDefault) {
+              state.statuses[pendingIdx] = {...p, ...NEW_PENDING};
+              console.log('Migrated statuses: recolored "pending" (AWFA) to the new bubblegum palette.');
+              saveState();
+            } else {
+              console.log('Skipped AWFA recolor migration: "pending" status colors were already customized.');
+            }
+          }
+        }
         console.log(`State restored: ${Object.keys(state.ops).length} ops, ${(state.history||[]).length} history entries`);
       } else {
         // Parsed but the shape is unexpected (e.g. ops missing or not an object).
@@ -239,7 +280,8 @@ let state = {
   statuses: [
     {key:'ready',    label:'Ready',        abbr:'Ready',       numColor:'#4ade80',bg:'rgba(34,197,94,0.12)',  border:'rgba(34,197,94,0.45)',  glow:'0 0 28px rgba(74,222,128,0.35)', menuBg:'rgba(34,197,94,0.18)',  menuBorder:'rgba(34,197,94,0.6)',  menuHover:'rgba(34,197,94,0.28)' },
     {key:'treatment',label:'In Progress',  abbr:'In Progress', numColor:'#60a5fa',bg:'rgba(59,130,246,0.12)', border:'rgba(59,130,246,0.45)', glow:'0 0 28px rgba(96,165,250,0.35)', menuBg:'rgba(59,130,246,0.18)', menuBorder:'rgba(59,130,246,0.6)', menuHover:'rgba(59,130,246,0.28)'},
-    {key:'pending',  label:'Awaiting FA',  abbr:'Awaiting FA', numColor:'#ff69b4',bg:'rgba(255,105,180,0.12)',border:'rgba(255,105,180,0.45)',glow:'0 0 28px rgba(255,105,180,0.5)', menuBg:'rgba(255,105,180,0.18)',menuBorder:'rgba(255,105,180,0.6)',menuHover:'rgba(255,105,180,0.28)'},
+    {key:'tpc',      label:'Tx Plan Complete', abbr:'TPC',      numColor:'#9461f0',bg:'rgba(124,58,237,0.20)', border:'rgba(124,58,237,0.70)', glow:'0 0 28px rgba(148,97,240,0.4)',  menuBg:'rgba(124,58,237,0.18)', menuBorder:'rgba(124,58,237,0.6)', menuHover:'rgba(124,58,237,0.28)'},
+    {key:'pending',  label:'Awaiting FA',  abbr:'Awaiting FA', numColor:'#ffa3e0',bg:'rgba(255,120,205,0.22)',border:'#ff8fd8',               glow:'0 0 28px rgba(255,163,224,0.5)', menuBg:'rgba(255,143,216,0.18)',menuBorder:'rgba(255,143,216,0.6)',menuHover:'rgba(255,143,216,0.28)'},
     {key:'fa',       label:'Reviewing FA', abbr:'Reviewing FA',numColor:'#facc15',bg:'rgba(234,179,8,0.10)',  border:'rgba(234,179,8,0.45)',  glow:'0 0 28px rgba(250,204,21,0.4)',  menuBg:'rgba(234,179,8,0.18)',  menuBorder:'rgba(234,179,8,0.6)',  menuHover:'rgba(234,179,8,0.28)' },
     {key:'dirty',    label:'Vacant Dirty', abbr:'Dirty',       numColor:'#ff2020',bg:'rgba(255,0,0,0.15)',    border:'rgba(255,0,0,0.55)',    glow:'0 0 28px rgba(255,0,0,0.5)',     menuBg:'rgba(255,0,0,0.18)',    menuBorder:'rgba(255,0,0,0.6)',    menuHover:'rgba(255,0,0,0.28)'   },
     {key:'awaiting', label:'Vacant Clean', abbr:'Clean',       numColor:'#111114',bg:'rgba(255,255,255,0.95)',border:'rgba(255,255,255,0.95)',glow:'0 0 28px rgba(255,255,255,0.4)', menuBg:'rgba(255,255,255,0.9)', menuBorder:'rgba(255,255,255,1)',  menuHover:'rgba(255,255,255,0.8)'},
@@ -257,6 +299,8 @@ let state = {
   allOps: Array.from({length:14},(_,i)=>({id:i+1,enabled:true})),
   readyPopupDismissed: {},
   awfaPopupDismissed: {},
+  tpcPopupDismissedMaster: {},
+  tpcPopupDismissedFrontdesk: {},
   opPin: '0063', // Default op tablet PIN
   queueOrder: [], // shared AWFA/ready ordering across tablets
   providerOpOrder: {}, // per-provider custom op order: {provider: [opId,...]}; resets daily
@@ -285,6 +329,8 @@ function enforceOpInvariant(op) {
   o.needsCheckout = false;
   delete state.readyPopupDismissed[op];
   delete state.awfaPopupDismissed[op];
+  delete state.tpcPopupDismissedMaster[op];
+  delete state.tpcPopupDismissedFrontdesk[op];
   // Drop this op from any per-provider order array so a stale position doesn't
   // resurface when the op is later reassigned.
   const opNum = Number(op);
@@ -329,14 +375,30 @@ function cleanupOnStartup() {
       awfaPopupDropped++;
     }
   });
+  let tpcMasterPopupDropped = 0;
+  Object.keys(state.tpcPopupDismissedMaster).forEach(op => {
+    const o = state.ops[op];
+    if (!o || o.provider === null || o.status !== 'tpc') {
+      delete state.tpcPopupDismissedMaster[op];
+      tpcMasterPopupDropped++;
+    }
+  });
+  let tpcFrontdeskPopupDropped = 0;
+  Object.keys(state.tpcPopupDismissedFrontdesk).forEach(op => {
+    const o = state.ops[op];
+    if (!o || o.provider === null || o.status !== 'tpc') {
+      delete state.tpcPopupDismissedFrontdesk[op];
+      tpcFrontdeskPopupDropped++;
+    }
+  });
   let queueDropped = 0;
   if (Array.isArray(state.queueOrder)) {
     const before = state.queueOrder.length;
     state.queueOrder = state.queueOrder.filter(op => state.ops[op] && state.ops[op].provider !== null);
     queueDropped = before - state.queueOrder.length;
   }
-  if (zombieOps.length || popupDropped || awfaPopupDropped || queueDropped) {
-    console.log(`[startup] Cleaned ${zombieOps.length} zombie op states${zombieOps.length?` (ops ${zombieOps.join(', ')})`:''}, ${popupDropped} stale readyPopupDismissed, ${awfaPopupDropped} stale awfaPopupDismissed, ${queueDropped} stale queueOrder`);
+  if (zombieOps.length || popupDropped || awfaPopupDropped || tpcMasterPopupDropped || tpcFrontdeskPopupDropped || queueDropped) {
+    console.log(`[startup] Cleaned ${zombieOps.length} zombie op states${zombieOps.length?` (ops ${zombieOps.join(', ')})`:''}, ${popupDropped} stale readyPopupDismissed, ${awfaPopupDropped} stale awfaPopupDismissed, ${tpcMasterPopupDropped} stale tpcPopupDismissedMaster, ${tpcFrontdeskPopupDropped} stale tpcPopupDismissedFrontdesk, ${queueDropped} stale queueOrder`);
     saveState();
   }
 }
@@ -571,6 +633,12 @@ io.on('connection', socket => {
   on('clearReadyPopupDismissed', ({op}) => { if(!isValidOp(op)) return; delete state.readyPopupDismissed[op]; saveState(); broadcastState(); });
   on('dismissAwfaPopup',         ({op}) => { if(!isValidOp(op)) return; state.awfaPopupDismissed[op]=Date.now(); saveState(); broadcastState(); });
   on('clearAwfaPopupDismissed',  ({op}) => { if(!isValidOp(op)) return; delete state.awfaPopupDismissed[op]; saveState(); broadcastState(); });
+  // Tx Plan Complete popup — master and front desk each dismiss independently,
+  // same per-role split as ready (master-only) vs awfa (front desk-only) above.
+  on('dismissTpcPopupMaster',        ({op}) => { if(!isValidOp(op)) return; state.tpcPopupDismissedMaster[op]=Date.now(); saveState(); broadcastState(); });
+  on('clearTpcPopupDismissedMaster', ({op}) => { if(!isValidOp(op)) return; delete state.tpcPopupDismissedMaster[op]; saveState(); broadcastState(); });
+  on('dismissTpcPopupFrontdesk',        ({op}) => { if(!isValidOp(op)) return; state.tpcPopupDismissedFrontdesk[op]=Date.now(); saveState(); broadcastState(); });
+  on('clearTpcPopupDismissedFrontdesk', ({op}) => { if(!isValidOp(op)) return; delete state.tpcPopupDismissedFrontdesk[op]; saveState(); broadcastState(); });
   on('disconnect', () => {
     // M3: if this socket dropped while holding a note lock, release it so other
     // devices clear their lock indicator instead of staying locked out forever.

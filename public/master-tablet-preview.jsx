@@ -158,12 +158,28 @@ function ScaledWrapper({children,designW=1340,designH=800}){
 const INIT_STATUSES=[
   {key:"ready",    label:"Ready",        abbr:"Ready",  numColor:"#4ade80",bg:"rgba(34,197,94,0.12)",  border:"rgba(34,197,94,0.45)",  glow:"0 0 28px rgba(74,222,128,0.35)", menuBg:"rgba(34,197,94,0.18)",  menuBorder:"rgba(34,197,94,0.6)",  menuHover:"rgba(34,197,94,0.28)" },
   {key:"treatment",label:"In Progress",  abbr:"In Progress",   numColor:"#60a5fa",bg:"rgba(59,130,246,0.12)", border:"rgba(59,130,246,0.45)", glow:"0 0 28px rgba(96,165,250,0.35)", menuBg:"rgba(59,130,246,0.18)", menuBorder:"rgba(59,130,246,0.6)", menuHover:"rgba(59,130,246,0.28)"},
-  {key:"pending",  label:"Awaiting FA",  abbr:"Awaiting FA", numColor:"#ff69b4",bg:"rgba(255,105,180,0.12)",border:"rgba(255,105,180,0.45)",glow:"0 0 28px rgba(255,105,180,0.5)", menuBg:"rgba(255,105,180,0.18)",menuBorder:"rgba(255,105,180,0.6)",menuHover:"rgba(255,105,180,0.28)"},
+  {key:"tpc",      label:"Tx Plan Complete", abbr:"TPC",       numColor:"#9461f0",bg:"rgba(124,58,237,0.20)", border:"rgba(124,58,237,0.70)", glow:"0 0 28px rgba(148,97,240,0.4)",  menuBg:"rgba(124,58,237,0.18)", menuBorder:"rgba(124,58,237,0.6)", menuHover:"rgba(124,58,237,0.28)"},
+  {key:"pending",  label:"Awaiting FA",  abbr:"Awaiting FA", numColor:"#ffa3e0",bg:"rgba(255,120,205,0.22)",border:"#ff8fd8",               glow:"0 0 28px rgba(255,163,224,0.5)", menuBg:"rgba(255,143,216,0.18)",menuBorder:"rgba(255,143,216,0.6)",menuHover:"rgba(255,143,216,0.28)"},
   {key:"fa",       label:"Reviewing FA", abbr:"Reviewing FA",   numColor:"#facc15",bg:"rgba(234,179,8,0.10)",  border:"rgba(234,179,8,0.45)",  glow:"0 0 28px rgba(250,204,21,0.4)",  menuBg:"rgba(234,179,8,0.18)",  menuBorder:"rgba(234,179,8,0.6)",  menuHover:"rgba(234,179,8,0.28)" },
   {key:"dirty",    label:"Vacant Dirty", abbr:"Dirty",   numColor:"#ff2020",bg:"rgba(255,0,0,0.15)",    border:"rgba(255,0,0,0.55)",    glow:"0 0 28px rgba(255,0,0,0.5)",     menuBg:"rgba(255,0,0,0.18)",    menuBorder:"rgba(255,0,0,0.6)",    menuHover:"rgba(255,0,0,0.28)"   },
   {key:"awaiting", label:"Vacant Clean", abbr:"Clean",   numColor:"#111114",bg:"rgba(255,255,255,0.95)",border:"rgba(255,255,255,0.95)",glow:"0 0 28px rgba(255,255,255,0.4)", menuBg:"rgba(255,255,255,0.9)", menuBorder:"rgba(255,255,255,1)",  menuHover:"rgba(255,255,255,0.8)"},
 ];
 const SM_DEFAULT=Object.fromEntries(INIT_STATUSES.map(s=>[s.key,s]));
+// Needs-checkout corner-trigger icon. currentColor so the same markup works
+// for both the dim "off" and solid "on" states.
+function CheckoutIcon({color}){
+  return(
+    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true" style={{color}}>
+      <circle cx="9.5" cy="4.6" r="2.6"/>
+      <path d="M4.8 11.2a4.7 4.3 0 0 1 9.4 0Z"/>
+      <rect x="15.4" y="5.6" width="5" height="3.4" rx=".6"/>
+      <rect x="17.4" y="8.8" width="1" height="2.4"/>
+      <rect x="2" y="11" width="20" height="2.2" rx=".6"/>
+      <path fillRule="evenodd" d="M3.4 13.6H20.6V21.2H3.4Z M10 14.6C9.1 14.6 8.6 15.3 8.7 16.2C8.8 17 9.3 17.6 9.5 18.6C9.7 19.5 9.9 20 10.3 20C10.8 20 10.9 19.2 11.2 18.6C11.4 18.2 11.6 18.1 12 18.1C12.4 18.1 12.6 18.2 12.8 18.6C13.1 19.2 13.2 20 13.7 20C14.1 20 14.3 19.5 14.5 18.6C14.7 17.6 15.2 17 15.3 16.2C15.4 15.3 14.9 14.6 14 14.6C13.2 14.6 12.8 15 12 15C11.2 15 10.8 14.6 10 14.6Z"/>
+      <rect x="3" y="21.8" width="18" height=".8" rx=".4"/>
+    </svg>
+  );
+}
 const INIT_APPT_TYPES=["NP","CCX","Tx","LOE","Delivery","Office Visit","Prophy","PMT","SRP"];
 const APPT_ABBR_MAP={"NP":"NP","CCX":"CCX","Tx":"TX","LOE":"LOE","Delivery":"DEL","Office Visit":"OV","Prophy":"PRO","PMT":"PMT","SRP":"SRP"};
 const PROCEDURE_LIBRARY=[
@@ -885,6 +901,7 @@ function MasterTablet(){
   const[providerOpOrder,setProviderOpOrder]=useState({});
   const [showQueue, setShowQueue] = useState(false);
   const [readyPopupDismissedState,setReadyPopupDismissedState]=useState({});
+  const [tpcPopupDismissedState,setTpcPopupDismissedState]=useState({});
   const [popupTick,setPopupTick]=useState(0);
   // Unified drag (kind: 'reassign' moves an op to another provider column,
   // 'reorder' reorders ops within one provider column, 'queue' for queue overlay).
@@ -968,6 +985,7 @@ function MasterTablet(){
       if(state.customAbbrevs) setCustomAbbrevs(state.customAbbrevs);
       if(state.providerColors) setProviderColors(state.providerColors);
       if(state.readyPopupDismissed) setReadyPopupDismissedState(state.readyPopupDismissed);
+      if(state.tpcPopupDismissedMaster) setTpcPopupDismissedState(state.tpcPopupDismissedMaster);
       if(Array.isArray(state.queueOrder)) setQueueOrder(state.queueOrder);
       if(state.providerOpOrder) setProviderOpOrder(state.providerOpOrder);
       if(state.customProcedureTally) setCustomProcedureTally(state.customProcedureTally);
@@ -1023,14 +1041,24 @@ function MasterTablet(){
   const activePopup = readyOps[0] || null;
   // Tick every 30s to re-evaluate popup queue
   useEffect(()=>{const id=setInterval(()=>setPopupTick(t=>t+1),30000);return()=>clearInterval(id);},[]);
-  // Ready popup modal queue: ops not dismissed within last 5 min
-  const readyPopupQueue=readyOps.filter(p=>{
-    const d=readyPopupDismissedState[p.op];
-    return !d||(Date.now()-d>=5*60*1000);
-  });
   // eslint-disable-next-line no-unused-vars
   const _popupTickDep=popupTick;
-  const currentReadyPopup=readyPopupQueue[0]||null;
+  // Shared by every role→popup-status pair (ready here, tpc below, and
+  // whatever the future doctor tablet needs): first candidate not dismissed
+  // within the last 5 min. Kept as one function so this logic can't drift
+  // between popup types — READY's behavior is unchanged, just deduplicated.
+  const dueForPopup=(candidates,dismissedState)=>candidates.filter(p=>{
+    const d=dismissedState[p.op];
+    return !d||(Date.now()-d>=5*60*1000);
+  })[0]||null;
+  const currentReadyPopup=dueForPopup(readyOps,readyPopupDismissedState);
+  // TPC popup derivation — same shape as readyOps, but not part of the
+  // drag-reorderable queue (queueOrder), so a plain ts sort is enough.
+  const tpcOps = enabledOps
+    .filter(op=>ops[op]?.provider&&ops[op]?.status==='tpc')
+    .map(op=>({op,ts:ops[op].ts}))
+    .sort((a,b)=>(a.ts?new Date(a.ts):0)-(b.ts?new Date(b.ts):0));
+  const currentTpcPopup=dueForPopup(tpcOps,tpcPopupDismissedState);
 
   // ── Unified drag system (reassign + queue) ────────────────────────────────
   // Tap-vs-drag arbitration: a touch/click on a card primes a gesture. The
@@ -1277,7 +1305,21 @@ function MasterTablet(){
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[readyOpsKey]);
-  
+  const dismissTpcPopup=()=>{
+    if(!currentTpcPopup)return;
+    emitSocket('dismissTpcPopupMaster',{op:currentTpcPopup.op});
+  };
+  // Clear dismissal when op leaves tpc — same pattern as readyOpsKey above.
+  const tpcOpsKey = tpcOps.map(r=>r.op).join('-');
+  useEffect(()=>{
+    Object.keys(tpcPopupDismissedState).forEach(op=>{
+      if(ops[op]?.status!=='tpc'){
+        emitSocket('clearTpcPopupDismissedMaster',{op:Number(op)});
+      }
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[tpcOpsKey]);
+
   const fmtDate=d=>`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`;
   const fmtTime=d=>{let h=d.getHours(),m=d.getMinutes(),ap=h>=12?"PM":"AM";h=h%12||12;return`${h}:${String(m).padStart(2,"0")} ${ap}`;};
 
@@ -1608,27 +1650,36 @@ function MasterTablet(){
                         )}
                         {isInactive&&<div style={{flex:1}}/>}
 
-                        {/* Needs-checkout strip — pinned to the card bottom as a
+                        {/* Needs-checkout banner — pinned to the card bottom as a
                             full-width overlay (the card is a relative, overflow-
                             hidden row, so this matches the grip-handle overlay
-                            pattern). Only on active (provider-assigned) ops. */}
+                            pattern). Display-only; the corner box below toggles
+                            it. Only on active (provider-assigned) ops. */}
+                        {!isInactive&&status!=="awaiting"&&needsCheckout&&(
+                          <div style={{position:"absolute",left:0,right:0,bottom:0,zIndex:4,
+                            background:"#f97316",color:"#fff",padding:"4px 10px",paddingRight:"26px",
+                            display:"flex",alignItems:"center",justifyContent:"center",
+                            fontSize:"10px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",
+                            borderTop:"none"}}>NEEDS CHECKOUT</div>
+                        )}
+                        {/* Needs-checkout corner trigger — the only tap target for
+                            setNeedsCheckout now. Visible box is 20x20 in the
+                            bottom-right corner; the hit area is widened to ~44x44
+                            via padding on an invisible wrapper so it's easy to tap
+                            without reaching into the note/op-number area above it. */}
                         {!isInactive&&status!=="awaiting"&&(
-                          needsCheckout ? (
-                            <div
-                              onMouseDown={e=>{e.stopPropagation();emitSocket('setNeedsCheckout',{op,value:!needsCheckout});}}
-                              style={{position:"absolute",left:0,right:0,bottom:0,zIndex:4,
-                                background:"#f97316",color:"#fff",padding:"4px 10px",
-                                display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",
-                                fontSize:"10px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase",
-                                borderTop:"none"}}>NEEDS CHECKOUT</div>
-                          ) : (
-                            <div
-                              onMouseDown={e=>{e.stopPropagation();emitSocket('setNeedsCheckout',{op,value:!needsCheckout});}}
-                              style={{position:"absolute",left:0,right:0,bottom:0,zIndex:4,
-                                borderTop:"0.5px solid rgba(255,255,255,0.06)",padding:"4px 10px",
-                                display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",
-                                color:"rgba(255,255,255,0.15)",fontSize:"9px",fontWeight:700,letterSpacing:"0.1em",textTransform:"uppercase"}}>NEEDS CHECKOUT</div>
-                          )
+                          <div
+                            onMouseDown={e=>{e.stopPropagation();emitSocket('setNeedsCheckout',{op,value:!needsCheckout});}}
+                            style={{position:"absolute",right:0,bottom:0,zIndex:5,width:"44px",height:"44px",
+                              display:"flex",alignItems:"flex-end",justifyContent:"flex-end",padding:"6px",
+                              boxSizing:"border-box",cursor:"pointer"}}>
+                            <div style={{width:"20px",height:"20px",boxSizing:"border-box",borderRadius:"6px 0 6px 0",
+                              display:"flex",alignItems:"center",justifyContent:"center",
+                              background:needsCheckout?"#ea580c":"transparent",
+                              border:needsCheckout?"1px solid #fdba74":"1px dashed rgba(255,255,255,0.30)"}}>
+                              <CheckoutIcon color={needsCheckout?"#fff":"rgba(255,255,255,0.32)"}/>
+                            </div>
+                          </div>
                         )}
                       </div>
                     );
@@ -2062,6 +2113,16 @@ const opData=pendingAssignOps?.[op]||ops[op];
             <div style={{padding:"60px 100px",borderRadius:"24px",background:"rgba(74,222,128,0.18)",border:"3px solid #4ade80",boxShadow:"0 0 80px rgba(74,222,128,0.6)",textAlign:"center",fontFamily:"'Bebas Neue',sans-serif",minWidth:"480px"}}>
               <div style={{fontSize:"72px",letterSpacing:"0.15em",color:"#4ade80",lineHeight:1,marginBottom:"24px"}}>READY</div>
               <div style={{fontSize:"96px",letterSpacing:"0.1em",color:"#fff",lineHeight:1,marginBottom:"32px"}}>OP {currentReadyPopup.op}</div>
+              <div style={{fontSize:"22px",letterSpacing:"0.2em",color:"rgba(255,255,255,0.55)",fontFamily:"'DM Sans',sans-serif",fontWeight:600}}>TAP TO DISMISS</div>
+            </div>
+          </div>
+        )}
+        {currentTpcPopup && (
+          <div onMouseDown={dismissTpcPopup}
+            style={{position:"absolute",inset:0,background:"rgba(0,0,0,0.78)",backdropFilter:"blur(4px)",zIndex:900,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}>
+            <div style={{padding:"60px 100px",borderRadius:"24px",background:"#160d2a",border:"2px solid #9461f0",boxShadow:"0 0 80px rgba(148,97,240,0.6)",textAlign:"center",fontFamily:"'Bebas Neue',sans-serif",minWidth:"480px"}}>
+              <div style={{fontSize:"72px",letterSpacing:"0.15em",color:"#b38af8",lineHeight:1,marginBottom:"24px"}}>TX PLAN COMPLETE</div>
+              <div style={{fontSize:"96px",letterSpacing:"0.1em",color:"#fff",lineHeight:1,marginBottom:"32px"}}>OP {currentTpcPopup.op}</div>
               <div style={{fontSize:"22px",letterSpacing:"0.2em",color:"rgba(255,255,255,0.55)",fontFamily:"'DM Sans',sans-serif",fontWeight:600}}>TAP TO DISMISS</div>
             </div>
           </div>

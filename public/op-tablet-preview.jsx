@@ -99,7 +99,8 @@ let CLIENT_VERSION = null;
 const STATUSES=[
   {key:"ready",    abbr:"Ready",       numColor:"#4ade80",bg:"rgba(34,197,94,0.12)",  border:"rgba(34,197,94,0.45)"},
   {key:"treatment",abbr:"Reserved",    numColor:"#60a5fa",bg:"rgba(59,130,246,0.12)", border:"rgba(59,130,246,0.45)"},
-  {key:"pending",  abbr:"Awaiting FA", numColor:"#ff69b4",bg:"rgba(255,105,180,0.12)",border:"rgba(255,105,180,0.45)"},
+  {key:"tpc",      abbr:"TPC",         numColor:"#9461f0",bg:"rgba(124,58,237,0.20)", border:"rgba(124,58,237,0.70)"},
+  {key:"pending",  abbr:"Awaiting FA", numColor:"#ffa3e0",bg:"rgba(255,120,205,0.22)",border:"#ff8fd8"},
   {key:"fa",       abbr:"Reviewing FA",numColor:"#facc15",bg:"rgba(234,179,8,0.10)",  border:"rgba(234,179,8,0.45)"},
   {key:"dirty",    abbr:"Dirty",       numColor:"#ff2020",bg:"rgba(255,0,0,0.15)",    border:"rgba(255,0,0,0.55)"},
   {key:"awaiting", abbr:"Clean",       numColor:"#888",   bg:"rgba(255,255,255,0.95)",border:"rgba(255,255,255,0.95)"},
